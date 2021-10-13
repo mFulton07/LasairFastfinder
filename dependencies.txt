@@ -1,0 +1,6 @@
+Prerequisites:
+
+python V3.7
+
+pip install lasair
+pip install confluent_kafka
