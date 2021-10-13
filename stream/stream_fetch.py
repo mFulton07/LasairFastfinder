@@ -23,7 +23,7 @@ def LasairStreamFetcher():
     # Note: topic_out must be owned by the perso whose token this is
     # L = lasair.lasair_client(settings.token, endpoint='http://192.41.108.37:8080/api')
     # L = lasair.lasair_client(settings.token, endpoint='http://lasair-iris.roe.ac.uk/api')
-    L = lasair.lasair_client(properties.token)
+    LClient = lasair.lasair_client(properties.token)
 
     # limit to retruning 1,000,000 alerts
     alertstream = []
@@ -41,18 +41,18 @@ def LasairStreamFetcher():
             # if the alert packet is good write alert to a list
             jmsg = json.loads(msg.value())
             if 'OBJECT_ID' in jmsg:
-                objectInfo = handleAlert(jmsg['OBJECT_ID'], L)
+                objectInfo = handleAlert(jmsg['OBJECT_ID'], LClient)
                 alertstream.append(objectInfo)
                 n_alert += 1
     
     print('Read %d alerts...' % (n_alert))
-    return alertstream
+    return alertstream, LClient
 
 
 # this function deals with an alert once it is received from Lasair
-def handleAlert(objectId, L):
+def handleAlert(objectId, LClient):
     # from the object ID, we can get all the info that Lasair has on the object in the alert
-    objectInfo = L.objects([objectId])[0]
+    objectInfo = LClient.objects([objectId])[0]
     if not objectInfo:
         return None
     return objectInfo
