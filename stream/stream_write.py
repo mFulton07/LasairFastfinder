@@ -13,10 +13,9 @@ def LasairAnnotationWriter(annotations, LClient):
             object['objectId'], 
             object['classification'],
             object['explanation'],
-            object['acc_factor'], 
             object['classdict'], 
             object['url']
         )
-    print(object['objectId'], '-- annotated!')
+        print(object['objectId'], '-- annotated!')
 
     return
