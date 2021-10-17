@@ -41,12 +41,21 @@ def LasairStreamFetcher():
             # if the alert packet is good write alert to a list
             jmsg = json.loads(msg.value())
             if 'OBJECT_ID' in jmsg:
-                objectInfo = handleAlert(jmsg['OBJECT_ID'], LClient)
-                alertstream.append(objectInfo)
-                n_alert += 1
+                
+                # check if alert is for a duplicat eobject
+                if any(jmsg['OBJECT_ID'] in d['objectId'] for d in alertstream):
+                    # if object has already been inlcuded, skip over
+                    n_alert += 1
+                else:
+                    # if object has not been inlcuded, add it
+                    objectInfo = handleAlert(jmsg['OBJECT_ID'], LClient)
+                    alertstream.append(objectInfo)
+                    n_alert += 1
     
-    print('Read %d alerts...' % (n_alert))
-    return alertstream, LClient
+    alertstream_sorted = sorted(alertstream, key=lambda d: d['objectId']) 
+
+    print('*Read %d alerts*' % (n_alert))
+    return alertstream_sorted, LClient
 
 
 # this function deals with an alert once it is received from Lasair
