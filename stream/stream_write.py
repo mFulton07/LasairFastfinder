@@ -8,12 +8,12 @@ def LasairAnnotationWriter(annotations, LClient):
 
         # Use the same Lasair client to write back annotations
         LClient.annotate(
-            object['topic_out'], 
-            object['version'],
-            object['objectId'], 
+            object['topic_out'],
+            object['objectId'],
             object['classification'],
+            object['version'],
             object['explanation'],
-            object['classdict'], 
+            object['classdict'],
             object['url']
         )
         print(object['objectId'], '-- annotated!')
