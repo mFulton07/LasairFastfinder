@@ -38,11 +38,10 @@ def LasairStreamFetcher():
             print("ABORTING: A problem occured fetching alert packet! Error Msg -- " + str(msg.error()))
             break
         else:
-            # if the alert packet is good write alert to a list
+            # if the alert packet is good write object to a list
             jmsg = json.loads(msg.value())
             if 'OBJECT_ID' in jmsg:
-                
-                # check if alert is for a duplicat eobject
+                # check if alert is for a duplicate object
                 if any(jmsg['OBJECT_ID'] in d['objectId'] for d in alertstream):
                     # if object has already been inlcuded, skip over
                     n_alert += 1
