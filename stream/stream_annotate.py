@@ -69,7 +69,7 @@ def StreamAnnotator(alertstream):
             "classification"    : classification,
             "explanation"       : explanation,
             "classdict"         : classdict,
-            "url"               : 'https://www.qub.ac.uk/'
+            "url"               : ''
         }
         all_annotations.append(annotation)
 
