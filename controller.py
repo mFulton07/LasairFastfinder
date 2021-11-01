@@ -18,18 +18,18 @@ logger.setLevel(logging.DEBUG)
 logger.info("INFO - Lasair-Fastfinder Started.")
 
 # fetch the alertsream from Lasair
-logger.info("INFO - Fetching Lasair Stream...")
+logger.info("INFO - Fetching Lasair Alertstream...")
 alertstream, LClient = sf.LasairStreamFetcher(logger)
 if len(alertstream) == 0:
     exit()
 logger.info("INFO - Fetch Completed!")
 
-logger.info("INFO - Annotating Stream...")
-# annotate the alertstream
+# annotate the objects retrieved from the alertsream
+logger.info("INFO - Annotating Objects...")
 annotations = sa.StreamAnnotator(alertstream, logger)
 logger.info("INFO - Annotations Completed!")
 
-logger.info("INFO - Writing Annotations To Lasair...")
 # write out the annotations to Lasair
+logger.info("INFO - Writing Annotations To Lasair...")
 sw.LasairAnnotationWriter(annotations, LClient, logger)
 logger.info("INFO - Write-up Completed!")
