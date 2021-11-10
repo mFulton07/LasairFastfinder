@@ -1,3 +1,4 @@
+import sys
 import logging
 from datetime import datetime
 import stream.stream_fetch as sf
@@ -5,31 +6,38 @@ import stream.stream_annotate as sa
 import stream.stream_write as sw
 
 #Create and configure logger
-datetime_now = datetime.now().strftime("logs/%Y-%m-%dT%H:%M:%S")
-logging.basicConfig(filename=f"{datetime_now}.log",
-                    format='%(asctime)s %(message)s',
-                    filemode='w')
-#Creating the logger object
-logger=logging.getLogger()
-#Setting the threshold of logger to DEBUG to output all logging messages to the logfile
+datetime_now = datetime.now().strftime("logs/%Y-%m-%d")
+logger = logging.getLogger('')
 logger.setLevel(logging.DEBUG)
+fh = logging.FileHandler(f'{datetime_now}.log')
+#sh = logging.StreamHandler(sys.stdout)
+formatter = logging.Formatter('[%(asctime)s] %(levelname)s [%(filename)s.%(funcName)s] %(message)s', datefmt='%a, %d %b %Y %H:%M:%S')
+fh.setFormatter(formatter)
+#sh.setFormatter(formatter)
+logger.addHandler(fh)
+#logger.addHandler(sh)
+
 
 # Log the starting time of the annotator
-logger.info("INFO - Lasair-Fastfinder Started.")
+logger.info("Lasair-Fastfinder Started.")
+
 
 # fetch the alertsream from Lasair
-logger.info("INFO - Fetching Lasair Alertstream...")
+logger.info("Fetching Lasair Alertstream...")
 alertstream, LClient = sf.LasairStreamFetcher(logger)
+logger.info("Fetch Completed!")
 if len(alertstream) == 0:
+    logger.warning("No alerts were retrieved. Cannot proceed with Fastfinder annotations.")
     exit()
-logger.info("INFO - Fetch Completed!")
+
 
 # annotate the objects retrieved from the alertsream
-logger.info("INFO - Annotating Objects...")
+logger.info("Annotating Objects...")
 annotations = sa.StreamAnnotator(alertstream, logger)
-logger.info("INFO - Annotations Completed!")
+logger.info("Annotations Completed!")
+
 
 # write out the annotations to Lasair
-logger.info("INFO - Writing Annotations To Lasair...")
+logger.info("Writing Annotations To Lasair...")
 sw.LasairAnnotationWriter(annotations, LClient, logger)
-logger.info("INFO - Write-up Completed!")
+logger.info("Write-up Completed!")
