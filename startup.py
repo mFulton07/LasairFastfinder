@@ -1,9 +1,10 @@
 import sys
 import logging
 from datetime import datetime
-import stream.stream_fetch as sf
-import stream.stream_annotate as sa
-import stream.stream_write as sw
+import stream.stream_fetch as ssf
+import stream.stream_annotate as ssa
+import stream.stream_write as ssw
+import fastfinder.controller as fc
 
 #Create and configure logger
 datetime_now = datetime.now().strftime("logs/%Y-%m-%d")
@@ -24,20 +25,25 @@ logger.info("Lasair-Fastfinder Started.")
 
 # fetch the alertsream from Lasair
 logger.info("Fetching Lasair Alertstream...")
-alertstream, LClient = sf.LasairStreamFetcher(logger)
+alertstream, LClient = ssf.LasairStreamFetcher(logger)
 logger.info("Fetch Completed!")
 if len(alertstream) == 0:
     logger.warning("No alerts were retrieved. Cannot proceed with Fastfinder annotations.")
     exit()
 
 
+# call the controller of the fastfinder classifier
+# pass in the list of objects from the alertsream and recieve classifiactions back
+classifiactions = fc.controller(alertstream, logger)
+
+
 # annotate the objects retrieved from the alertsream
 logger.info("Annotating Objects...")
-annotations = sa.StreamAnnotator(alertstream, logger)
+annotations = ssa.StreamAnnotator(alertstream, logger)
 logger.info("Annotations Completed!")
 
 
 # write out the annotations to Lasair
 logger.info("Writing Annotations To Lasair...")
-sw.LasairAnnotationWriter(annotations, LClient, logger)
+ssw.LasairAnnotationWriter(annotations, LClient, logger)
 logger.info("Write-up Completed!")

@@ -2,6 +2,7 @@ import lasair
 import properties
 import json
 from datetime import datetime
+from alive_progress import alive_bar
 
 ################################################
 # first we set up pulling the stream from Lasair
@@ -26,39 +27,42 @@ def LasairStreamFetcher(logger):
     LClient = lasair.lasair_client(properties.token)
 
     # limit to retruning 1,000,000 alerts
+    # for testing keep this limit lower at 10 alerts
     objectsets = []
     objset = {}
-    max_alert = 1000000
+    max_alert = 10
     n_alert_unq = 0
     n_alert_dup = 0
-    while n_alert_unq < max_alert:
-        # check each alert packet in turn
-        msg = consumer.poll(timeout=30)
-        if msg is None:
-            break
-        elif msg.error():
-            logger.error(str(msg.error()))
-            break
-        else:
-            # if the alert packet is good then write an "object set" to an internal list of object sets
-            jmsg = json.loads(msg.value())
-            if 'OBJECT_ID' in jmsg:
-                # check if the object inside the current alert packet has already been seen from a previous alert packet
-                if any(jmsg['OBJECT_ID'] in d['objectId'] for d in objectsets):
-                    # if the object has already been seen then skip it over
-                    n_alert_dup += 1
-                else:
-                    # if object has not already been seen
-                    # then query the Lasair database to grab the lightcurve
-                    # and grab the physical and sherlock properties from the alert packet
-                    objset['objectId'] = jmsg['OBJECT_ID']
-                    objset['objectData'] = {"ramean":jmsg['RA_DEG'], "decmean":jmsg['DEC_DEG'], "mjdmax":jmsg['LATEST_MJD']}
-                    objset['sherlock'] = {"classification":jmsg['SHERLOCK_OBJECT_CLASSIFICATION'], "hostname":jmsg['SHERLOCK_HOST_NAME'], "hostz":jmsg['SHERLOCK_HOST_Z'], "hostphotz":jmsg['SHERLOCK_HOST_PHOT_Z'], "hostphotzerr":jmsg['SHERLOCK_HOST_PHOT_Z_ERR'], "hostdistance":jmsg['SHERLOCK_HOST_Z_DIST'], "hostdirectdistance":jmsg['SHERLOCK_HOST_DIRECT_DIST']}
-                    objset['lightcurve'] = handleAlert(jmsg['OBJECT_ID'], LClient, logger)
+    with alive_bar(max_alert) as bar:
+        while n_alert_unq < max_alert:
+            # check each alert packet in turn
+            msg = consumer.poll(timeout=30)
+            if msg is None:
+                break
+            elif msg.error():
+                logger.error(str(msg.error()))
+                break
+            else:
+                # if the alert packet is good then write an "object set" to an internal list of object sets
+                jmsg = json.loads(msg.value())
+                if 'OBJECT_ID' in jmsg:
+                    # check if the object inside the current alert packet has already been seen from a previous alert packet
+                    if any(jmsg['OBJECT_ID'] in d['objectId'] for d in objectsets):
+                        # if the object has already been seen then skip it over
+                        n_alert_dup += 1
+                    else:
+                        # if object has not already been seen
+                        # then query the Lasair database to grab the lightcurve
+                        # and grab the physical and sherlock properties from the alert packet
+                        objset['objectId'] = jmsg['OBJECT_ID']
+                        objset['objectData'] = {"ramean":jmsg['RA_DEG'], "decmean":jmsg['DEC_DEG'], "mjdmax":jmsg['LATEST_MJD']}
+                        objset['sherlock'] = {"classification":jmsg['SHERLOCK_OBJECT_CLASSIFICATION'], "hostname":jmsg['SHERLOCK_HOST_NAME'], "hostz":jmsg['SHERLOCK_HOST_Z'], "hostphotz":jmsg['SHERLOCK_HOST_PHOT_Z'], "hostphotzerr":jmsg['SHERLOCK_HOST_PHOT_Z_ERR'], "hostdistance":jmsg['SHERLOCK_HOST_Z_DIST'], "hostdirectdistance":jmsg['SHERLOCK_HOST_DIRECT_DIST']}
+                        objset['lightcurve'] = handleAlert(jmsg['OBJECT_ID'], LClient, logger)
 
-                    # finally add the "object set" to the internal list
-                    objectsets.append(objset)
-                    n_alert_unq += 1
+                        # finally add the "object set" to the internal list
+                        objectsets.append(objset)
+                        n_alert_unq += 1
+            bar()
 
     logger.info(f"Read {n_alert_unq} unique alerts and {n_alert_dup} duplicated alerts.")
     return objectsets, LClient

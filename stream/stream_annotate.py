@@ -1,10 +1,9 @@
-import lasair
 import properties
 
 ################################################
 # next we perform the science used for gennerating the annotations
 def StreamAnnotator(alertstream, logger):
-
+    
     # the classification is just a dummy! Put in some real code here! 
     # note this is where Fastfinder would be called
     all_annotations = []
