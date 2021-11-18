@@ -29,6 +29,7 @@ def loadTemplates(logger):
 
         # iterate through the list of template file names
         for template_name in template_files:
+            objectset = {}
             temp_name = template_name.replace('.csv','')
             try:
                 # fetch the csv file for the template photometry (lightcurve) and load into a pandas dataframe.
@@ -46,7 +47,9 @@ def loadTemplates(logger):
                         else:
                             datapoint[key] = value
                 # Add photometry object to templates dictionary 
-                templates[temp_name] = template_photometry_list 
+                objectset['lightcurve'] = template_photometry_list
+                objectset['features'] = []
+                templates[temp_name] = objectset 
             except Exception as err:
                 logger.critical(f'Cannot load lightcurve for: {spec_type} - {template_name} -- ' + str(err))
 
