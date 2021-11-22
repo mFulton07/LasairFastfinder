@@ -5,7 +5,7 @@ def controller(alertstream, logger):
 
     templates = ftl.loadTemplates(logger)
 
-    alertstream = fflcm.modelLightcurves(alertstream, templates, logger)
+    alertstream = fflcm.modelLightCurves(alertstream, templates, logger)
 
 
 

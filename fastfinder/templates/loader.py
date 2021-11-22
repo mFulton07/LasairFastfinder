@@ -47,7 +47,7 @@ def loadTemplates(logger):
                         else:
                             datapoint[key] = value
                 # Add photometry object to templates dictionary 
-                objectset['lightcurve'] = template_photometry_list
+                objectset['lightcurve'] = {'candidates':template_photometry_list, 'raw_singlebands':{}, 'model_singlebands':{}}
                 objectset['features'] = []
                 templates[temp_name] = objectset 
             except Exception as err:

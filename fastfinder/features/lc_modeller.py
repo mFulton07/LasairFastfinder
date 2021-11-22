@@ -1,15 +1,100 @@
-import numpy
+import numpy as np
+import math as m
 
-def modelLightcurves(alertstream, templates, logger):
+def modelLightCurves(alertstream, templates, logger):
 
-    objects, templates = splitLightcurves(alertstream, templates, logger)
+    # split the multiband lightcurves of the objects in the alertstream and templates in template datastore into singleband lightcurves
+    alertstream, templates = splitLightCurves(alertstream, templates, logger)
 
-    return 0
+    # Deal with objects in the alertstream first
+    for object in alertstream:
+        
+        # iterate through the different singleband lightcurves
+        for filter in object['lightcurve']['raw_singlebands']:
+
+            # separate out the lightcurve into xy coords to use in lightcurve model creation
+            singleband_lc = [epoch for epoch in object['lightcurve']['raw_singlebands'][filter] if 'candid' in epoch]
+            xData = [epoch['phase'] for epoch in singleband_lc]
+            yData = [epoch['magpsf'] for epoch in singleband_lc]
+            yDataErr = [epoch['sigmapsf'] for epoch in singleband_lc]
+
+            # if there is more than one epoch in the filter then create a lightcure model for the filter
+            if len(xData) > 1:
+                xModel, yModel, yModelErr = curveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
+                object['lightcurve']['model_singlebands'][filter] = [xModel,yModel,yModelErr]
 
 
 
-def splitLightcurves(alertstream, templates, logger):
+    # Deal with templates in the template datastore next
+    for spec_type in templates:
 
+        # iterate through each of the templates of the different spectral types
+        for template in templates[spec_type]:
+
+            # iterate through the different singleband lightcurves
+            for filter in templates[spec_type][template]['lightcurve']['raw_singlebands']:
+                
+                # separate out the gihtcurve into xy coords to use in lightcurve model creation
+                singleband_lc = [epoch for epoch in templates[spec_type][template]['lightcurve']['raw_singlebands'][filter]]
+                xData = [epoch['phase'] for epoch in singleband_lc]
+                yData = [epoch['magpsf'] for epoch in singleband_lc]
+                yDataErr = [epoch['sigmapsf'] for epoch in singleband_lc]
+
+                # if there is more than one epoch in the filter then create a lightcure model for the filter
+                if len(xData) > 1:
+                    xModel, yModel, yModelErr = curveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
+                    templates[spec_type][template]['lightcurve']['model_singlebands'][filter] = [xModel,yModel,yModelErr]
+    
+
+    return alertstream, templates
+
+
+
+def curveFitting(xData, yData, yDataErr, logger, objectId):
+    
+    # define weights of the fitting points as the inverse of the error in the input lightcurve magnitudes
+    # but if thw errors are all zero in value, standardise weights to 1.0
+    if max(yDataErr) > 0.0:
+        weights = np.reciprocal(yDataErr)
+    else:
+        weights = np.ones(len(yDataErr))
+    
+    # define the order of the polynomial fit using the number of epochs in the input lightcurve
+    # but cap order at 5 if there are many epochs
+    deg = m.floor(m.sqrt(len(xData)))
+    if deg > 5:
+        deg = 5
+
+    # fit a nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
+    try:
+        coeff, covar = np.polyfit(xData, yData, deg, w=weights, cov=True)
+    except ValueError as err:
+        logger.warning(f'Unable to obtain polynomial covariance for: {objectId} -- ' + str(err))
+        coeff = np.polyfit(xData, yData, deg, w=weights, cov=False)
+        covar = [0.0]
+
+    # grab the individual errors on each fitting coefficient
+    covarErr = np.sqrt(np.diag(covar))
+    fitErrSq = [i**2 for i in covarErr]
+    fitErr = m.sqrt(sum(fitErrSq))
+
+    # create the polynomial function from the coefficients
+    poly = np.poly1d(coeff)
+
+    # define the phase timestep of the output lightcurve
+    xModel = np.arange(0.0, max(xData), 0.1)
+
+    # obtain the output lightcurve magnitudes based on polynomial function
+    yModel = poly(xModel)
+    yModelErr = np.ones(len(yModel)) * fitErr
+
+    return xModel, yModel, yModelErr
+
+
+
+def splitLightCurves(alertstream, templates, logger):
+
+    # Deal with objects in the alertstream first
     for object in alertstream:
 
         # extract the entire mutliband lightcurve and sort epochs by JD
@@ -26,12 +111,13 @@ def splitLightcurves(alertstream, templates, logger):
 
         # loop through each single band lightcurve and append a phase variable w.r.t to explosion epoch
         # explosion epoch defined as the mid-point between the first detection and last deep non-detection
-        # deep non-detection defined as having identical or better seeing than the first detection
+        # or first detection if there are no deep non-detections
+        # deep non-detection defined as having identical or better seeing than the first detection - first detection error
         for lc_filter in [object_lc_g, object_lc_r]:
 
             if len(lc_filter) > 0:
                 
-                # finding the jd of the first detection in the single filter lightcurve
+                # find the JD of the first detection in the single filter lightcurve
                 first_det_idx = next((idx for idx, epoch in enumerate(lc_filter) if 'candid' in epoch), None)
                 # if all epochs in the single filter lightcurve are non-detections then skip over filter
                 if first_det_idx == None:
@@ -39,20 +125,75 @@ def splitLightcurves(alertstream, templates, logger):
                     continue
                 else:
                     first_det_jd = lc_filter[first_det_idx]['jd']
-                    first_det_mag = lc_filter[first_det_idx]['magpsf']
+                    first_det_mag_thold = lc_filter[first_det_idx]['magpsf'] - 0.5*lc_filter[first_det_idx]['sigmapsf']
                 
                 # make a list of all the non-detections that are deeper than and occur before the first detections
-                # and get the JD of the latest non-detection
-                # then estimate the JD of the explosion epoch
-                non_dets = [epoch for epoch in lc_filter if 'candid' not in epoch and epoch['magpsf'] <= first_det_mag and epoch['jd'] < first_det_jd]
-                last_non_det_jd = max(non_dets, key=lambda x:x['jd'])['jd']
-                explosion_epoch_jd = last_non_det_jd + ((first_det_jd - last_non_det_jd) / 2)
+                # and get the JD of the latest non-detection to then estimate the JD of the explosion epoch
+                non_dets = [epoch for epoch in lc_filter if 'candid' not in epoch and epoch['magpsf'] >= first_det_mag_thold and epoch['jd'] < first_det_jd]
+                if len(non_dets) > 0:
+                    last_non_det_jd = max(non_dets, key=lambda x:x['jd'])['jd']
+                else:
+                    last_non_det_jd = first_det_jd
+                explosion_epoch_jd = first_det_jd - ((first_det_jd - last_non_det_jd) / 2)
 
-
+                # append the phase variable to each epoch
                 for epoch in lc_filter:
-                    epoch['phase'] = epoch['jd'] - explosion_epoch_jd
-                
-        object['lightcurve']['raw-lc-g'] = object_lc_g
-        object['lightcurve']['raw-lc-r'] = object_lc_r
+                    epoch['phase'] = round(epoch['jd'] - explosion_epoch_jd, 1)
+        
+        # finally add the separated singleband lightcurves to the lightcurve directory of the object in the alertstream 
+        object['lightcurve']['raw_singlebands']['lsst-g'] = object_lc_g
+        object['lightcurve']['raw_singlebands']['lsst-r'] = object_lc_r
 
-    return alertstream
+
+
+    # Deal with templates in the template datastore next
+    for spec_type in templates:
+
+        # iterate through each of the templates of the different spectral types
+        for template in templates[spec_type]:
+
+            # extract the entire mutliband lightcurve
+            template_lc = [epoch for epoch in templates[spec_type][template]['lightcurve']['candidates']]
+
+            # separate the multiband lightcurve into its separate band lighcures
+            template_lc_u = []
+            template_lc_g = []
+            template_lc_r = []
+            template_lc_i = []
+            template_lc_z = []
+            template_lc_y = []
+            template_lc_w = []
+            template_lc_c = []
+            template_lc_o = []
+            for epoch in template_lc:
+                if epoch['lsst-u'] != '':
+                    template_lc_u.append({'phase':epoch['phase'], 'magpsf':epoch['lsst-u'], 'sigmapsf':epoch['lsst-u-err']})
+                if epoch['lsst-g'] != '':
+                    template_lc_g.append({'phase':epoch['phase'], 'magpsf':epoch['lsst-g'], 'sigmapsf':epoch['lsst-g-err']})
+                if epoch['lsst-r'] != '':
+                    template_lc_r.append({'phase':epoch['phase'], 'magpsf':epoch['lsst-r'], 'sigmapsf':epoch['lsst-r-err']})
+                if epoch['lsst-i'] != '':
+                    template_lc_i.append({'phase':epoch['phase'], 'magpsf':epoch['lsst-i'], 'sigmapsf':epoch['lsst-i-err']})
+                if epoch['lsst-z'] != '':
+                    template_lc_z.append({'phase':epoch['phase'], 'magpsf':epoch['lsst-z'], 'sigmapsf':epoch['lsst-z-err']})
+                if epoch['lsst-y'] != '':
+                    template_lc_y.append({'phase':epoch['phase'], 'magpsf':epoch['lsst-y'], 'sigmapsf':epoch['lsst-y-err']})
+                if epoch['ps-w'] != '':
+                    template_lc_w.append({'phase':epoch['phase'], 'magpsf':epoch['ps-w'], 'sigmapsf':epoch['ps-w-err']})
+                if epoch['atlas-c'] != '':
+                    template_lc_c.append({'phase':epoch['phase'], 'magpsf':epoch['atlas-c'], 'sigmapsf':epoch['atlas-c-err']})
+                if epoch['atlas-o'] != '':
+                    template_lc_o.append({'phase':epoch['phase'], 'magpsf':epoch['atlas-o'], 'sigmapsf':epoch['atlas-o-err']})
+
+            # finally add the separated singleband lightcurves to the lightcurve directory of the template in the template datastore
+            templates[spec_type][template]['lightcurve']['raw_singlebands']['lsst-u'] = template_lc_u
+            templates[spec_type][template]['lightcurve']['raw_singlebands']['lsst-g'] = template_lc_g
+            templates[spec_type][template]['lightcurve']['raw_singlebands']['lsst-r'] = template_lc_r
+            templates[spec_type][template]['lightcurve']['raw_singlebands']['lsst-i'] = template_lc_i
+            templates[spec_type][template]['lightcurve']['raw_singlebands']['lsst-z'] = template_lc_z
+            templates[spec_type][template]['lightcurve']['raw_singlebands']['lsst-y'] = template_lc_y
+            templates[spec_type][template]['lightcurve']['raw_singlebands']['ps-w'] = template_lc_w
+            templates[spec_type][template]['lightcurve']['raw_singlebands']['atlas-c'] = template_lc_c
+            templates[spec_type][template]['lightcurve']['raw_singlebands']['atlas-o'] = template_lc_o
+
+    return alertstream, templates

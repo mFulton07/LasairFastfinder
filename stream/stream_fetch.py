@@ -4,8 +4,7 @@ import json
 from datetime import datetime
 from alive_progress import alive_bar
 
-################################################
-# first we set up pulling the stream from Lasair
+
 def LasairStreamFetcher(logger):
     # use a new group_id each time
     # group_id is dervied from the current time, therefore will always be unique and forever increasing
@@ -58,6 +57,8 @@ def LasairStreamFetcher(logger):
                         objset['objectData'] = {"ramean":jmsg['RA_DEG'], "decmean":jmsg['DEC_DEG'], "mjdmax":jmsg['LATEST_MJD']}
                         objset['sherlock'] = {"classification":jmsg['SHERLOCK_OBJECT_CLASSIFICATION'], "hostname":jmsg['SHERLOCK_HOST_NAME'], "hostz":jmsg['SHERLOCK_HOST_Z'], "hostphotz":jmsg['SHERLOCK_HOST_PHOT_Z'], "hostphotzerr":jmsg['SHERLOCK_HOST_PHOT_Z_ERR'], "hostdistance":jmsg['SHERLOCK_HOST_Z_DIST'], "hostdirectdistance":jmsg['SHERLOCK_HOST_DIRECT_DIST']}
                         objset['lightcurve'] = handleAlert(jmsg['OBJECT_ID'], LClient, logger)
+                        objset['lightcurve']['raw_singlebands'] = {}
+                        objset['lightcurve']['model_singlebands'] = {}
                         objset['features'] = []
                         # finally add the "object set" to the internal list
                         objectsets.append(objset)

@@ -1,7 +1,8 @@
 import sys
 import logging
 from datetime import datetime
-import stream.stream_fetch as ssf
+import stream.stream_fetch as ssfe
+import stream.stream_filter as ssfi
 import stream.stream_annotate as ssa
 import stream.stream_write as ssw
 import fastfinder.controller as fc
@@ -25,11 +26,17 @@ logger.info("Lasair-Fastfinder Started.")
 
 # fetch the alertsream from Lasair
 logger.info("Fetching Lasair Alertstream...")
-alertstream, LClient = ssf.LasairStreamFetcher(logger)
+alertstream, LClient = ssfe.LasairStreamFetcher(logger)
 logger.info("Fetch Completed!")
 if len(alertstream) == 0:
     logger.warning("No alerts were retrieved. Cannot proceed with Fastfinder annotations.")
     exit()
+
+
+# filter the objects retrieved from the alertsream to quick dump slow longlived
+logger.info("Dumping Objects...")
+alertstream = ssfi.LasairStreamFilter(alertstream, logger)
+logger.info("Dump Completed!")
 
 
 # call the controller of the fastfinder classifier
