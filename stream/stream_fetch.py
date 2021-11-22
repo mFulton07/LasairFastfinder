@@ -29,7 +29,6 @@ def LasairStreamFetcher(logger):
     # limit to retruning 1,000,000 alerts
     # for testing keep this limit lower at 10 alerts
     objectsets = []
-    objset = {}
     max_alert = 10
     n_alert_unq = 0
     n_alert_dup = 0
@@ -54,11 +53,12 @@ def LasairStreamFetcher(logger):
                         # if object has not already been seen
                         # then query the Lasair database to grab the lightcurve
                         # and grab the physical and sherlock properties from the alert packet
+                        objset = {}
                         objset['objectId'] = jmsg['OBJECT_ID']
                         objset['objectData'] = {"ramean":jmsg['RA_DEG'], "decmean":jmsg['DEC_DEG'], "mjdmax":jmsg['LATEST_MJD']}
                         objset['sherlock'] = {"classification":jmsg['SHERLOCK_OBJECT_CLASSIFICATION'], "hostname":jmsg['SHERLOCK_HOST_NAME'], "hostz":jmsg['SHERLOCK_HOST_Z'], "hostphotz":jmsg['SHERLOCK_HOST_PHOT_Z'], "hostphotzerr":jmsg['SHERLOCK_HOST_PHOT_Z_ERR'], "hostdistance":jmsg['SHERLOCK_HOST_Z_DIST'], "hostdirectdistance":jmsg['SHERLOCK_HOST_DIRECT_DIST']}
                         objset['lightcurve'] = handleAlert(jmsg['OBJECT_ID'], LClient, logger)
-
+                        objset['features'] = []
                         # finally add the "object set" to the internal list
                         objectsets.append(objset)
                         n_alert_unq += 1
