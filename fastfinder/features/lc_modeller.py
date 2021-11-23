@@ -60,10 +60,10 @@ def curveFitting(xData, yData, yDataErr, logger, objectId):
         weights = np.ones(len(yDataErr))
     
     # define the order of the polynomial fit using the number of epochs in the input lightcurve
-    # but cap order at 5 if there are many epochs
+    # but cap order at 4 if there are many epochs
     deg = m.floor(m.sqrt(len(xData)))
-    if deg > 5:
-        deg = 5
+    if deg > 4:
+        deg = 4
 
     # fit a nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
     try:
@@ -82,7 +82,8 @@ def curveFitting(xData, yData, yDataErr, logger, objectId):
     poly = np.poly1d(coeff)
 
     # define the phase timestep of the output lightcurve
-    xModel = np.arange(0.0, max(xData), 0.1)
+    timestep = 0.1
+    xModel = np.arange(0.0, max(xData)+timestep, timestep)
 
     # obtain the output lightcurve magnitudes based on polynomial function
     yModel = poly(xModel)

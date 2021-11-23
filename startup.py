@@ -10,7 +10,7 @@ import fastfinder.controller as fc
 #Create and configure logger
 datetime_now = datetime.now().strftime("logs/%Y-%m-%d")
 logger = logging.getLogger('')
-logger.setLevel(logging.DEBUG)
+logger.setLevel(logging.INFO)
 fh = logging.FileHandler(f'{datetime_now}.log')
 #sh = logging.StreamHandler(sys.stdout)
 formatter = logging.Formatter('[%(asctime)s] %(levelname)s [%(filename)s.%(funcName)s] %(message)s', datefmt='%a, %d %b %Y %H:%M:%S')
@@ -41,7 +41,10 @@ logger.info("Dump Completed!")
 
 # call the controller of the fastfinder classifier
 # pass in the list of objects from the alertsream and recieve classifiactions back
+logger.info("Obtaining FastFinder Classifications...")
 classifiactions = fc.controller(alertstream, logger)
+logger.info("Classifications Finished!")
+
 
 
 # annotate the objects retrieved from the alertsream
