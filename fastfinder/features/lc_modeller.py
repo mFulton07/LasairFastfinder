@@ -1,98 +1,6 @@
 import numpy as np
 import math as m
 
-def modelLightCurves(alertstream, templates, logger):
-
-    # split the multiband lightcurves of the objects in the alertstream and templates in template datastore into singleband lightcurves
-    alertstream, templates = splitLightCurves(alertstream, templates, logger)
-
-    # Deal with objects in the alertstream first
-    for object in alertstream:
-        
-        # iterate through the different singleband lightcurves
-        for filter in object['lightcurve']['raw_singlebands']:
-
-            # separate out the lightcurve into xy coords to use in lightcurve model creation
-            singleband_lc = [epoch for epoch in object['lightcurve']['raw_singlebands'][filter] if 'candid' in epoch]
-            xData = [epoch['phase'] for epoch in singleband_lc]
-            yData = [epoch['magpsf'] for epoch in singleband_lc]
-            yDataErr = [epoch['sigmapsf'] for epoch in singleband_lc]
-
-            # if there is more than one epoch in the filter then create a lightcure model for the filter
-            if len(xData) > 1:
-                xModel, yModel, yModelErr = curveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
-                object['lightcurve']['model_singlebands'][filter] = [xModel,yModel,yModelErr]
-
-
-
-    # Deal with templates in the template datastore next
-    for spec_type in templates:
-
-        # iterate through each of the templates of the different spectral types
-        for template in templates[spec_type]:
-
-            # iterate through the different singleband lightcurves
-            for filter in templates[spec_type][template]['lightcurve']['raw_singlebands']:
-                
-                # separate out the gihtcurve into xy coords to use in lightcurve model creation
-                singleband_lc = [epoch for epoch in templates[spec_type][template]['lightcurve']['raw_singlebands'][filter]]
-                xData = [epoch['phase'] for epoch in singleband_lc]
-                yData = [epoch['magpsf'] for epoch in singleband_lc]
-                yDataErr = [epoch['sigmapsf'] for epoch in singleband_lc]
-
-                # if there is more than one epoch in the filter then create a lightcure model for the filter
-                if len(xData) > 1:
-                    xModel, yModel, yModelErr = curveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
-                    templates[spec_type][template]['lightcurve']['model_singlebands'][filter] = [xModel,yModel,yModelErr]
-    
-
-    return alertstream, templates
-
-
-
-def curveFitting(xData, yData, yDataErr, logger, objectId):
-    
-    # define weights of the fitting points as the inverse of the error in the input lightcurve magnitudes
-    # but if thw errors are all zero in value, standardise weights to 1.0
-    if max(yDataErr) > 0.0:
-        weights = np.reciprocal(yDataErr)
-    else:
-        weights = np.ones(len(yDataErr))
-    
-    # define the order of the polynomial fit using the number of epochs in the input lightcurve
-    # but cap order at 4 if there are many epochs
-    deg = m.floor(m.sqrt(len(xData)))
-    if deg > 4:
-        deg = 4
-
-    # fit a nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
-    try:
-        coeff, covar = np.polyfit(xData, yData, deg, w=weights, cov=True)
-    except ValueError as err:
-        logger.warning(f'Unable to obtain polynomial covariance for: {objectId} -- ' + str(err))
-        coeff = np.polyfit(xData, yData, deg, w=weights, cov=False)
-        covar = [0.0]
-
-    # grab the individual errors on each fitting coefficient
-    covarErr = np.sqrt(np.diag(covar))
-    fitErrSq = [i**2 for i in covarErr]
-    fitErr = m.sqrt(sum(fitErrSq))
-
-    # create the polynomial function from the coefficients
-    poly = np.poly1d(coeff)
-
-    # define the phase timestep of the output lightcurve
-    timestep = 0.1
-    xModel = np.arange(0.0, max(xData)+timestep, timestep)
-
-    # obtain the output lightcurve magnitudes based on polynomial function
-    yModel = poly(xModel)
-    yModelErr = np.ones(len(yModel)) * fitErr
-
-    return xModel, yModel, yModelErr
-
-
-
 def splitLightCurves(alertstream, templates, logger):
 
     # Deal with objects in the alertstream first
@@ -198,3 +106,122 @@ def splitLightCurves(alertstream, templates, logger):
             templates[spec_type][template]['lightcurve']['raw_singlebands']['atlas-o'] = template_lc_o
 
     return alertstream, templates
+
+
+
+def modelLightCurves(alertstream, templates, logger):
+
+    # split the multiband lightcurves of the objects in the alertstream and templates in template datastore into singleband lightcurves
+    alertstream, templates = splitLightCurves(alertstream, templates, logger)
+
+    # Deal with objects in the alertstream first
+    for object in alertstream:
+        
+        # iterate through the different singleband lightcurves
+        for filter in object['lightcurve']['raw_singlebands']:
+
+            # separate out the lightcurve into xy coords to use in lightcurve model creation
+            singleband_lc = [epoch for epoch in object['lightcurve']['raw_singlebands'][filter] if 'candid' in epoch]
+            xData = [epoch['phase'] for epoch in singleband_lc]
+            yData = [epoch['magpsf'] for epoch in singleband_lc]
+            yDataErr = [epoch['sigmapsf'] for epoch in singleband_lc]
+
+            # if there is more than one epoch in the filter then create a lightcure model for the filter
+            if len(xData) > 1:
+                xModel, yModel, yModelErr = curveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
+                object['lightcurve']['model_singlebands'][filter] = [xModel,yModel,yModelErr]
+
+
+
+    # Deal with templates in the template datastore next
+    for spec_type in templates:
+
+        # iterate through each of the templates of the different spectral types
+        for template in templates[spec_type]:
+
+            # iterate through the different singleband lightcurves
+            for filter in templates[spec_type][template]['lightcurve']['raw_singlebands']:
+                
+                # separate out the gihtcurve into xy coords to use in lightcurve model creation
+                singleband_lc = [epoch for epoch in templates[spec_type][template]['lightcurve']['raw_singlebands'][filter]]
+                xData = [epoch['phase'] for epoch in singleband_lc]
+                yData = [epoch['magpsf'] for epoch in singleband_lc]
+                yDataErr = [epoch['sigmapsf'] for epoch in singleband_lc]
+
+                # if there is more than one epoch in the filter then create a lightcure model for the filter
+                if len(xData) > 1:
+                    xModel, yModel, yModelErr = curveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
+                    templates[spec_type][template]['lightcurve']['model_singlebands'][filter] = [xModel,yModel,yModelErr]
+    
+    return alertstream, templates
+
+
+
+def curveFitting(xData, yData, yDataErr, logger, objectId):
+    
+    # define weights of the fitting points as the inverse of the error in the input lightcurve magnitudes
+    # but if thw errors are all zero in value, standardise weights to 1.0
+    if max(yDataErr) > 0.0:
+        weights = np.reciprocal(yDataErr)
+    else:
+        weights = np.ones(len(yDataErr))
+    
+    # define the order of the polynomial fit using the number of epochs in the input lightcurve
+    if 2 <= len(xData) <= 4:
+        deg = 1
+    elif 5 <= len(xData) <= 9:
+        deg = 2
+    elif 10 <= len(xData) <= 21:
+        deg = 3
+    elif 22 <= len(xData) <= 44:
+        deg = 4
+    elif 45 <= len(xData) <= 80:
+        deg = 5
+    elif 81 <= len(xData) <= 120:
+        deg = 6
+    else:
+        deg = 12
+
+    # fit a nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
+    # and obtain the uncertainties of the coefficients themselves 
+    try:
+        coeff, covar = np.polyfit(xData, yData, deg, w=weights, cov=True)
+        coeffErr = np.sqrt(np.diag(covar))
+    except ValueError as err:
+        logger.warning(f'Unable to obtain polynomial covariance for: {objectId} -- ' + str(err))
+        coeff = np.polyfit(xData, yData, deg, w=weights, cov=False)
+        coeffErr = np.zeros(len(coeff))
+
+    # define timestep to be used in the generation of the phase of the output lightcurve
+    # and then produce an array of phases between zero and max value of the phase of the input lightcurve + one extra timestep
+    timestep = 0.1
+    xModel = np.arange(0.0, max(xData)+timestep, timestep)
+
+    # create the polynomial function from the coefficients
+    # and obtain the output lightcurve magnitudes based on polynomial function and input phases
+    poly = np.poly1d(coeff)
+    yModel = poly(xModel)
+
+
+    # Determine unceretainly in output lightcurve magntiudes using min-max approach
+    # need to reverse coefficient lists for purpose of loop (originally listed as highest order first)
+    yModelErr = []
+    coeff_reversed = coeff[::-1]
+    coeffErr_reversed = coeffErr[::-1]
+    for phase_idx, phase_val in enumerate(xModel):
+        
+        plu_dY = 0.0
+        min_dY = 0.0
+        for coeff_ord, coeff_val in enumerate(coeff_reversed):
+
+            # find the y+dY value
+            plu_dY += (coeff_val + coeffErr_reversed[coeff_ord]) * (phase_val**coeff_ord)
+            # find the y-dY value
+            min_dY += (coeff_val - coeffErr_reversed[coeff_ord]) * (phase_val**coeff_ord)
+
+        dY1 = plu_dY - yModel[phase_idx]
+        dY2 = yModel[phase_idx] - min_dY
+        yModelErr.append((dY1 + dY2) / 2.0)
+
+
+    return xModel, yModel, yModelErr
