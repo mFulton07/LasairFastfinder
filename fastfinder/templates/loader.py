@@ -12,6 +12,7 @@ def loadTemplates(logger):
     try:
         template_folders = [folder for folder in os.listdir(temppath) if os.path.isdir(os.path.join(temppath, folder) ) ]
         template_folders.remove('__pycache__')
+        template_folders.remove('references')
     except Exception as err:
         logger.critical(f'Unable to find the fastfinder templates directory -- ' + str(err))
 
