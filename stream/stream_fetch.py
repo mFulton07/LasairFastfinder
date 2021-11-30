@@ -59,7 +59,6 @@ def LasairStreamFetcher(logger):
                         objset['lightcurve'] = handleAlert(jmsg['OBJECT_ID'], LClient, logger)
                         objset['lightcurve']['raw_singlebands'] = {}
                         objset['lightcurve']['model_singlebands'] = {}
-                        objset['features'] = []
                         # finally add the "object set" to the internal list
                         objectsets.append(objset)
                         n_alert_unq += 1
