@@ -48,8 +48,7 @@ def loadTemplates(logger):
                         else:
                             datapoint[key] = value
                 # Add photometry object to templates dictionary 
-                objectset['lightcurve'] = {'candidates':template_photometry_list, 'raw_singlebands':{}, 'model_singlebands':{}}
-                objectset['features'] = []
+                objectset['lightcurve'] = {'candidates':template_photometry_list, 'model_singlebands':{}}
                 templates[temp_name] = objectset 
             except Exception as err:
                 logger.critical(f'Cannot load lightcurve for: {spec_type} - {template_name} -- ' + str(err))

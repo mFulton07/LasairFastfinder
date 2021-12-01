@@ -24,12 +24,9 @@ def setupModelLightCurves (alertstream, templates, logger):
         for template in templates[spec_type]:
 
             # iterate through the different singleband lightcurves
-            for filter in templates[spec_type][template]['lightcurve']['raw_singlebands']:
-
-                if filter in templates[spec_type][template]['lightcurve']['model_singlebands']:
-                    rawdata = templates[spec_type][template]['lightcurve']['raw_singlebands'][filter]
-                    modeldata = templates[spec_type][template]['lightcurve']['model_singlebands'][filter]
-                    plotModelLightCurves('temp', rawdata, modeldata, spec_type+' -- '+template+' -- '+filter, logger)
+            for filter in templates[spec_type][template]['lightcurve']['model_singlebands']:
+                modeldata = templates[spec_type][template]['lightcurve']['model_singlebands'][filter]
+                plotModelLightCurves('temp', 0, modeldata, spec_type+' -- '+template+' -- '+filter, logger)
     return
 
 
@@ -51,28 +48,28 @@ def plotModelLightCurves(mode, rawdata, modeldata, title, logger):
         model_yDataErr = modeldata[2]
     
     if mode == 'temp':
-        raw_xData = [epoch['phase'] for epoch in rawdata]
-        raw_yData = [epoch['magpsf'] for epoch in rawdata]
-        raw_yDataErr = [epoch['sigmapsf'] for epoch in rawdata]
         model_xData = modeldata[0]
         model_yData = modeldata[1]
-        model_yDataErr = modeldata[2]
 
-
-    axs.set_title(f'Raw Vs. Model For:   {title}')
-    
-    axs.errorbar(raw_xData, raw_yData, raw_yDataErr, c='black', ls='none', marker='o', markersize=5, zorder=10, label='Raw Data')
     if mode == 'obj':
+        axs.set_title(f'Raw Vs. Model For:   {title}')
+    elif mode == 'temp':
+        axs.set_title(f'Model For:   {title}')
+
+    if mode == 'obj':
+        axs.errorbar(raw_xData, raw_yData, raw_yDataErr, c='black', ls='none', marker='o', markersize=5, zorder=15, label='Raw Data')
         axs.scatter(raw_xNonData, raw_yNonData, c='black', marker='v', zorder=15)
-    
-    axs.plot(model_xData, model_yData, c='dimgrey', linestyle='--', zorder=10, label='Model Data')
-    axs.fill_between(model_xData, model_yData - model_yDataErr, model_yData + model_yDataErr, color='gainsboro', zorder=5)
+        axs.plot(model_xData, model_yData, c='dimgrey', linestyle='--', zorder=10, label='Model Data')
+        axs.fill_between(model_xData, model_yData - model_yDataErr, model_yData + model_yDataErr, color='gainsboro', zorder=5)
+    elif mode == 'temp':
+        axs.plot(model_xData, model_yData, c='dimgrey', linestyle='--', zorder=10, label='Model Data')
+
 
     handles, labels = axs.get_legend_handles_labels()
     axs.legend(handles, labels, loc="best")
 
-    axs.set_xlabel(f"Phase [days]")
-    axs.set_ylabel(f"AB Magnitude")
+    axs.set_xlabel(f"Phase W.R.T. Explosion Epoch [Days]")
+    axs.set_ylabel(f"Magnitude [AB]")
     axs.invert_yaxis()
     
 

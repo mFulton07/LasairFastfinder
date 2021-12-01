@@ -46,7 +46,6 @@ classifiactions = fc.controller(alertstream, logger)
 logger.info("Classifications Finished!")
 
 
-
 # annotate the objects retrieved from the alertsream
 logger.info("Annotating Objects...")
 annotations = ssa.StreamAnnotator(alertstream, logger)
