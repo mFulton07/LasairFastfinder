@@ -1,5 +1,4 @@
 import numpy as np
-import math as m
 
 def splitLightCurves(alertstream, templates, logger):
 
@@ -174,7 +173,7 @@ def modelLightCurves(alertstream, templates, logger):
 def curveFitting(xData, yData, yDataErr, logger, objectId):
     
     # define weights of the fitting points as the inverse of the error in the input lightcurve magnitudes
-    # but if thw errors are all zero in value, standardise weights to 1.0
+    # but if the errors are all zero in value, standardise weights to 1.0
     if max(yDataErr) > 0.0:
         weights = np.reciprocal(yDataErr)
     else:
@@ -183,59 +182,45 @@ def curveFitting(xData, yData, yDataErr, logger, objectId):
     # define the order of the polynomial fit using the number of epochs in the input lightcurve
     if 2 <= len(xData) <= 4:
         deg = 1
-    elif 5 <= len(xData) <= 9:
+    elif 5 <= len(xData) <= 14:
         deg = 2
-    elif 10 <= len(xData) <= 21:
+    elif len(xData) > 15:
         deg = 3
-    elif 22 <= len(xData) <= 44:
-        deg = 4
-    elif 45 <= len(xData) <= 80:
-        deg = 5
-    elif 81 <= len(xData) <= 120:
-        deg = 6
-    else:
-        deg = 12
 
-    # fit a nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
+    # fit an nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
     # and obtain the uncertainties of the coefficients themselves 
     try:
-        coeff, covar = np.polyfit(xData, yData, deg, w=weights, cov=True)
-        coeffErr = np.sqrt(np.diag(covar))
+        popt, pcov = np.polyfit(xData, yData, deg, w=weights, cov=True)
+        perr = np.sqrt(np.diag(pcov))
     except ValueError as err:
         logger.warning(f'Unable to obtain polynomial covariance for: {objectId} -- ' + str(err))
-        coeff = np.polyfit(xData, yData, deg, w=weights, cov=False)
-        coeffErr = np.zeros(len(coeff))
+        popt = np.polyfit(xData, yData, deg, w=weights, cov=False)
+        perr = np.zeros(len(popt))
 
     # define timestep to be used in the generation of the phase of the output lightcurve
     # and then produce an array of phases between zero and max value of the phase of the input lightcurve + one extra timestep
     timestep = 0.1
-    xModel = np.arange(0.0, max(xData)+timestep, timestep)
+    xModel = np.arange(min(xData), max(xData)+timestep, timestep)
 
     # create the polynomial function from the coefficients
     # and obtain the output lightcurve magnitudes based on polynomial function and input phases
-    poly = np.poly1d(coeff)
+    poly = np.poly1d(popt)
     yModel = poly(xModel)
 
+    # prepare confidence level lightcurves
+    # and obtain the confidence level lightcurve magnitudes based on polynomial function and input phases
+    nstd = 3.0 # to draw 3-sigma intervals
+    popt_up = popt + nstd * perr
+    popt_dw = popt - nstd * perr
+    poly_up = np.poly1d(popt_up)
+    poly_dw = np.poly1d(popt_dw)
+    yModel_up = poly_up(xModel)
+    yModel_dw = poly_dw(xModel)
 
-    # Determine unceretainly in output lightcurve magntiudes using min-max approach
-    # need to reverse coefficient lists for purpose of loop (originally listed as highest order first)
-    yModelErr = []
-    coeff_reversed = coeff[::-1]
-    coeffErr_reversed = coeffErr[::-1]
-    for phase_idx, phase_val in enumerate(xModel):
-        
-        plu_dY = 0.0
-        min_dY = 0.0
-        for coeff_ord, coeff_val in enumerate(coeff_reversed):
-
-            # find the y+dY value
-            plu_dY += (coeff_val + coeffErr_reversed[coeff_ord]) * (phase_val**coeff_ord)
-            # find the y-dY value
-            min_dY += (coeff_val - coeffErr_reversed[coeff_ord]) * (phase_val**coeff_ord)
-
-        dY1 = plu_dY - yModel[phase_idx]
-        dY2 = yModel[phase_idx] - min_dY
-        yModelErr.append((dY1 + dY2) / 2.0)
+    # determine the overall model error based on the confidence level lightcurves
+    yModel_up_err = abs(yModel - yModel_up)
+    yModel_dw_err = abs(yModel - yModel_dw)
+    yModel_err = (yModel_up_err + yModel_dw_err) / 2.0
 
 
-    return xModel, yModel, yModelErr
+    return xModel, yModel, yModel_err
