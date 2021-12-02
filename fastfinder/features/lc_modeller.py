@@ -1,4 +1,35 @@
 import numpy as np
+import math as m
+from scipy.optimize import curve_fit
+
+def modelLightCurves(alertstream, templates, logger):
+
+    # split the multiband lightcurves of the objects in the alertstream and templates in template datastore into singleband lightcurves
+    alertstream, templates = splitLightCurves(alertstream, templates, logger)
+
+    # Templates exist already modelled
+    # Need to produce models for only objects in the alertstream
+    for object in alertstream:
+        
+        # iterate through the different singleband lightcurves
+        for filter in object['lightcurve']['raw_singlebands']:
+
+            # separate out the lightcurve into xy coords to use in lightcurve model creation
+            singleband_lc = [epoch for epoch in object['lightcurve']['raw_singlebands'][filter] if 'candid' in epoch]
+            xData = [epoch['phase'] for epoch in singleband_lc]
+            yData = [epoch['magpsf'] for epoch in singleband_lc]
+            yDataErr = [epoch['sigmapsf'] for epoch in singleband_lc]
+
+            # if there is more than one epoch in the filter then create a lightcure model for the filter
+            # should always be the case as raw singleband lightcurves are not created for filters with only one epoch
+            if len(xData) > 1:
+                xModel, yModel, yModelErr = polyCurveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
+                #xModel, yModel, yModelErr = bazinCurveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
+                object['lightcurve']['model_singlebands'][filter] = [xModel,yModel,yModelErr]
+
+    return alertstream, templates
+
+
 
 def splitLightCurves(alertstream, templates, logger):
 
@@ -20,7 +51,7 @@ def splitLightCurves(alertstream, templates, logger):
         # loop through each single band lightcurve and append a phase variable w.r.t to explosion epoch
         # explosion epoch defined as the mid-point between the first detection and last deep non-detection
         # or first detection if there are no deep non-detections
-        # deep non-detection defined as having identical or better seeing than the first detection - first detection error
+        # deep non-detection defined as having identical or better seeing than the first detection minus the first detection error
         for lc_filter in [object_lc_g, object_lc_r]:
 
             if len(lc_filter) > 0:
@@ -144,33 +175,7 @@ def splitLightCurves(alertstream, templates, logger):
 
 
 
-def modelLightCurves(alertstream, templates, logger):
-
-    # split the multiband lightcurves of the objects in the alertstream and templates in template datastore into singleband lightcurves
-    alertstream, templates = splitLightCurves(alertstream, templates, logger)
-
-    # Now produce models for objects in the alertstream
-    for object in alertstream:
-        
-        # iterate through the different singleband lightcurves
-        for filter in object['lightcurve']['raw_singlebands']:
-
-            # separate out the lightcurve into xy coords to use in lightcurve model creation
-            singleband_lc = [epoch for epoch in object['lightcurve']['raw_singlebands'][filter] if 'candid' in epoch]
-            xData = [epoch['phase'] for epoch in singleband_lc]
-            yData = [epoch['magpsf'] for epoch in singleband_lc]
-            yDataErr = [epoch['sigmapsf'] for epoch in singleband_lc]
-
-            # if there is more than one epoch in the filter then create a lightcure model for the filter
-            if len(xData) > 1:
-                xModel, yModel, yModelErr = curveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
-                object['lightcurve']['model_singlebands'][filter] = [xModel,yModel,yModelErr]
-
-    return alertstream, templates
-
-
-
-def curveFitting(xData, yData, yDataErr, logger, objectId):
+def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
     
     # define weights of the fitting points as the inverse of the error in the input lightcurve magnitudes
     # but if the errors are all zero in value, standardise weights to 1.0
@@ -221,6 +226,86 @@ def curveFitting(xData, yData, yDataErr, logger, objectId):
     yModel_up_err = abs(yModel - yModel_up)
     yModel_dw_err = abs(yModel - yModel_dw)
     yModel_err = (yModel_up_err + yModel_dw_err) / 2.0
+    yModel_err = np.ones(len(yModel)) * 0.30
 
 
     return xModel, yModel, yModel_err
+
+
+
+# Use curvefit procedure in python scipy for a "quick deduction" of the best-fit parameters
+def bazinCurveFitting(xData, yData, yDataErr, logger, objectId):
+
+    # define weights of the fitting points as the inverse of the error in the input lightcurve magnitudes
+    # but if the errors are all zero in value, standardise weights to 1.0
+    if max(yDataErr) > 0.0:
+        weights = np.reciprocal([err**2 for err in yDataErr])
+    else:
+        weights = np.ones(len(yDataErr))
+
+    # use curve_fit from scipy to best fit a Bazin function to the lightcurve
+    popt, pcov = curve_fit(
+        bazinModel, 
+        np.array(xData), 
+        np.array(yData),
+        sigma = weights,
+        maxfev=500000,
+        p0=[1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 20.0], #A=Amplitude, B=Background, beta=Plateau-Slope, gamma=Plateau-Duration T0=Pseudo-Start-Time, Trise=Rise-Time, Tfall=Fall-Time
+        bounds=( (-np.inf, -np.inf, -np.inf, -np.inf, 0.00, -np.inf, -np.inf) , (np.inf, np.inf, np.inf, np.inf, 0.01, np.inf, np.inf) ) 
+        #bounds=( (0.0, -0.97, -0.01, -np.inf, min(xdata)-50, 0.01, 1.0) , (100.0, 0.97, 0.0, np.inf, max(xdata)+100, 50.0, 300.0) ) 
+        )
+    pcov=[subl for subl in pcov if all(m.isfinite(x) for x in subl)]
+    if len(pcov) != len(popt):
+        logger.warning(f'Bazin covariance could not be estimated for: {objectId}')
+        perr = np.zeros(len(popt))
+    else:
+        perr = np.sqrt(np.diag(pcov))
+
+    # define timestep to be used in the generation of the phase of the output lightcurve
+    # and then produce an array of phases between zero and max value of the phase of the input lightcurve + one extra timestep
+    timestep = 0.1
+    xModel = np.arange(min(xData), max(xData)+timestep, timestep)
+
+    # prepare confidence level lightcurves
+    # and obtain the confidence level lightcurve magnitudes based on polynomial function and input phases
+    #nstd = 1.0 # to draw 1-sigma intervals
+    #popt_up = popt + nstd * perr
+    #popt_dw = popt - nstd * perr
+
+    # determine the overall model error based on the confidence level lightcurves
+    yModel = np.array(bazinModel(xModel, *popt))
+    
+    #yModel_up = bazinModel(xModel, *popt_up)
+    #yModel_dw = bazinModel(xModel, *popt_dw)
+
+    #yModel_up_err = abs(np.array(yModel) - np.array(yModel_up))
+    #yModel_dw_err = abs(np.array(yModel) - np.array(yModel_dw))
+    #yModel_err = (yModel_up_err + yModel_dw_err) / 2.0
+    yModel_err = np.ones(len(yModel)) * 0.30
+
+
+    return xModel, yModel, yModel_err
+
+# 2-component Bazin model from 
+# Villar, V. A., et al. "Supernova Photometric Classification Pipelines Trained on Spectroscopically Classified Supernovae from the Pan-STARRS1 Medium-deep Survey." 
+# The Astrophysical Journal 884.1 (2019): 83.
+def bazinModel(time, A, B, beta, gamma, T0, Trise, Tfall):
+
+    F_bazin = []
+    for t in time:
+
+        # Define some of the expressions initially to make formulating the equation eaiser.
+        Tplat          = gamma + T0
+        t_T0           = t - T0
+        exp_t_T0       = m.exp(-t_T0/Trise)
+        t_Tplat        = t - Tplat
+        exp_t_Tplat    = m.exp(-t_Tplat/Tfall)
+
+        if t < Tplat:
+            F = ((A + beta*t_T0) / (1 + exp_t_T0)) + B
+        else:
+            F = (((A + beta*gamma) * exp_t_Tplat) / (1 + exp_t_T0)) + B
+        
+        F_bazin.append(F)
+    
+    return F_bazin
