@@ -23,8 +23,9 @@ def modelLightCurves(alertstream, templates, logger):
             # if there is more than one epoch in the filter then create a lightcure model for the filter
             # should always be the case as raw singleband lightcurves are not created for filters with only one epoch
             if len(xData) > 1:
-                xModel, yModel, yModelErr = polyCurveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
-                #xModel, yModel, yModelErr = bazinCurveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
+                #xModel, yModel, yModelErr = polyCurveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
+                xModel, yModel, yModelErr = polyResidualCurveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
+                #xModel, yModel, yModelErr = scipyCurveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
                 object['lightcurve']['model_singlebands'][filter] = [xModel,yModel,yModelErr]
 
     return alertstream, templates
@@ -185,12 +186,7 @@ def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
         weights = np.ones(len(yDataErr))
     
     # define the order of the polynomial fit using the number of epochs in the input lightcurve
-    if 2 <= len(xData) <= 4:
-        deg = 1
-    elif 5 <= len(xData) <= 14:
-        deg = 2
-    elif len(xData) > 15:
-        deg = 3
+    deg = m.floor(m.sqrt(len(xData)))
 
     # fit an nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
     # and obtain the uncertainties of the coefficients themselves 
@@ -233,79 +229,128 @@ def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
 
 
 
-# Use curvefit procedure in python scipy for a "quick deduction" of the best-fit parameters
-def bazinCurveFitting(xData, yData, yDataErr, logger, objectId):
-
+def polyResidualCurveFitting(xData, yData, yDataErr, logger, objectId):
+    
     # define weights of the fitting points as the inverse of the error in the input lightcurve magnitudes
     # but if the errors are all zero in value, standardise weights to 1.0
     if max(yDataErr) > 0.0:
-        weights = np.reciprocal([err**2 for err in yDataErr])
+        weights = np.reciprocal([error**2 for error in yDataErr])
     else:
         weights = np.ones(len(yDataErr))
+    
+    # define the order of the polynomial fit using the number of epochs in the input lightcurve
+    deg = m.floor(m.sqrt(len(xData)))
 
-    # use curve_fit from scipy to best fit a Bazin function to the lightcurve
-    popt, pcov = curve_fit(
-        bazinModel, 
-        np.array(xData), 
-        np.array(yData),
-        sigma = weights,
-        maxfev=500000,
-        p0=[1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 20.0], #A=Amplitude, B=Background, beta=Plateau-Slope, gamma=Plateau-Duration T0=Pseudo-Start-Time, Trise=Rise-Time, Tfall=Fall-Time
-        bounds=( (-np.inf, -np.inf, -np.inf, -np.inf, 0.00, -np.inf, -np.inf) , (np.inf, np.inf, np.inf, np.inf, 0.01, np.inf, np.inf) ) 
-        #bounds=( (0.0, -0.97, -0.01, -np.inf, min(xdata)-50, 0.01, 1.0) , (100.0, 0.97, 0.0, np.inf, max(xdata)+100, 50.0, 300.0) ) 
-        )
-    pcov=[subl for subl in pcov if all(m.isfinite(x) for x in subl)]
-    if len(pcov) != len(popt):
-        logger.warning(f'Bazin covariance could not be estimated for: {objectId}')
-        perr = np.zeros(len(popt))
-    else:
-        perr = np.sqrt(np.diag(pcov))
-
+    # fit an nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
+    popt = np.polyfit(xData, yData, deg, w=weights, cov=False)
+    
     # define timestep to be used in the generation of the phase of the output lightcurve
     # and then produce an array of phases between zero and max value of the phase of the input lightcurve + one extra timestep
     timestep = 0.1
     xModel = np.arange(min(xData), max(xData)+timestep, timestep)
 
-    # prepare confidence level lightcurves
-    # and obtain the confidence level lightcurve magnitudes based on polynomial function and input phases
-    #nstd = 1.0 # to draw 1-sigma intervals
-    #popt_up = popt + nstd * perr
-    #popt_dw = popt - nstd * perr
+    # create the polynomial function from the coefficients
+    # and obtain the output lightcurve magnitudes based on polynomial function and input phases
+    poly = np.poly1d(popt)
+    yModel = poly(xModel)
 
-    # determine the overall model error based on the confidence level lightcurves
-    yModel = np.array(bazinModel(xModel, *popt))
+    # calculate the residuals between the real data and model data
+    residuals = []
+    for model_idx, model_point in enumerate(xModel):
+        for data_idx, data_point in enumerate(xData):
+            if round(model_point,1) == round(data_point,1):
+                residual = (abs(yModel[model_idx] - yData[data_idx]) + yDataErr[data_idx]) * weights[data_idx]
+                residuals.append(residual)
     
-    #yModel_up = bazinModel(xModel, *popt_up)
-    #yModel_dw = bazinModel(xModel, *popt_dw)
-
-    #yModel_up_err = abs(np.array(yModel) - np.array(yModel_up))
-    #yModel_dw_err = abs(np.array(yModel) - np.array(yModel_dw))
-    #yModel_err = (yModel_up_err + yModel_dw_err) / 2.0
-    yModel_err = np.ones(len(yModel)) * 0.30
+    # calculate the average error of the model fit
+    avr_err = sum(residuals) / sum(weights)
+    yModel_err = np.ones(len(yModel)) * avr_err
 
 
     return xModel, yModel, yModel_err
 
-# 2-component Bazin model from 
-# Villar, V. A., et al. "Supernova Photometric Classification Pipelines Trained on Spectroscopically Classified Supernovae from the Pan-STARRS1 Medium-deep Survey." 
-# The Astrophysical Journal 884.1 (2019): 83.
-def bazinModel(time, A, B, beta, gamma, T0, Trise, Tfall):
 
-    F_bazin = []
-    for t in time:
 
-        # Define some of the expressions initially to make formulating the equation eaiser.
-        Tplat          = gamma + T0
-        t_T0           = t - T0
-        exp_t_T0       = m.exp(-t_T0/Trise)
-        t_Tplat        = t - Tplat
-        exp_t_Tplat    = m.exp(-t_Tplat/Tfall)
-
-        if t < Tplat:
-            F = ((A + beta*t_T0) / (1 + exp_t_T0)) + B
-        else:
-            F = (((A + beta*gamma) * exp_t_Tplat) / (1 + exp_t_T0)) + B
-        
-        F_bazin.append(F)
+def scipyCurveFitting(xData, yData, yDataErr, logger, objectId):
     
-    return F_bazin
+    # define weights of the fitting points as the inverse of the error squared in the input lightcurve magnitudes
+    # but if the errors are all zero in value, standardise weights to 1.0
+    if max(yDataErr) > 0.0:
+        weights = np.reciprocal([error**2 for error in yDataErr])
+    else:
+        weights = np.ones(len(yDataErr))
+    
+    # define the order of the polynomial fit using the number of epochs in the input lightcurve
+    deg = m.floor(m.sqrt(len(xData)))
+
+    # fit an nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
+    # and obtain the uncertainties of the coefficients themselves
+    if deg == 1:
+        popt, pcov = curve_fit(firstOrderPoly, xData, yData, sigma=weights)
+        perr = np.sqrt(np.diag(pcov))
+    elif deg == 2:
+        popt, pcov = curve_fit(secondOrderPoly, xData, yData, sigma=weights)
+        perr = np.sqrt(np.diag(pcov))
+    elif deg == 3:
+        popt, pcov = curve_fit(thirdOrderPoly, xData, yData, sigma=weights)
+        perr = np.sqrt(np.diag(pcov))
+    elif deg == 4:
+        popt, pcov = curve_fit(fourthOrderPoly, xData, yData, sigma=weights)
+        perr = np.sqrt(np.diag(pcov))
+    elif deg == 5:
+        popt, pcov = curve_fit(fifthOrderPoly, xData, yData, sigma=weights)
+        perr = np.sqrt(np.diag(pcov))
+    elif deg > 5:
+        popt, pcov = curve_fit(sixthOrderPoly, xData, yData, sigma=weights)
+        perr = np.sqrt(np.diag(pcov))
+
+    # print fit parameters and 1-sigma estimates
+    print('fit parameter 1-sigma error')
+    print('———————————–')
+    for i in range(len(popt)):
+        print(str(popt[i])+' +- '+str(perr[i]))
+    
+    # define timestep to be used in the generation of the phase of the output lightcurve
+    # and then produce an array of phases between zero and max value of the phase of the input lightcurve + one extra timestep
+    timestep = 0.1
+    xModel = np.arange(min(xData), max(xData)+timestep, timestep)
+
+    # create the polynomial function from the coefficients
+    # and obtain the output lightcurve magnitudes based on polynomial function and input phases
+    poly = np.poly1d(popt)
+    yModel = poly(xModel)
+
+    # prepare confidence level lightcurves
+    # and obtain the confidence level lightcurve magnitudes based on polynomial function and input phases
+    nstd = 0.3 # to draw 3-sigma intervals
+    popt_up = popt + (nstd*perr)
+    popt_dw = popt - (nstd*perr)
+    poly_up = np.poly1d(popt_up)
+    poly_dw = np.poly1d(popt_dw)
+    yModel_up = poly_up(xModel)
+    yModel_dw = poly_dw(xModel)
+
+    # determine the overall model error based on the confidence level lightcurves
+    yModel_up_err = abs(yModel - yModel_up)
+    yModel_dw_err = abs(yModel - yModel_dw)
+    yModel_err = (yModel_up_err + yModel_dw_err) / 2.0
+   
+    return xModel, yModel, yModel_err
+
+def firstOrderPoly(x, a, b):
+    return a*x + b
+
+def secondOrderPoly(x, a, b, c):
+    return a*x*x + b*x + c
+
+def thirdOrderPoly(x, a, b, c, d):
+    return a*x*x*x + b*x*x + c*x + d
+
+def fourthOrderPoly(x, a, b, c, d, e):
+    return a*x*x*x*x + b*x*x*x + c*x*x + d*x + e
+
+def fifthOrderPoly(x, a, b, c, d, e, f):
+    return a*x*x*x*x*x + b*x*x*x*x + c*x*x*x + d*x*x + e*x + f
+
+def sixthOrderPoly(x, a, b, c, d, e, f, g):
+    return a*x*x*x*x*x*x + b*x*x*x*x*x + c*x*x*x*x + d*x*x*x + e*x*x + f*x + g

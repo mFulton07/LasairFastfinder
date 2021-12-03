@@ -34,7 +34,7 @@ if len(alertstream) == 0:
 
 
 # filter the objects retrieved from the alertsream to quick dump slow longlived
-logger.info("Dumping Objects...")
+logger.info("Dumping bad Objects...")
 alertstream = ssfi.LasairStreamFilter(alertstream, logger)
 logger.info("Dump Completed!")
 
