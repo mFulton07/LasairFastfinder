@@ -1,11 +1,19 @@
-import sys
+import argparse
 import logging
 from datetime import datetime
-import stream.stream_fetch as ssfe
-import stream.stream_filter as ssfi
-import stream.stream_annotate as ssa
-import stream.stream_write as ssw
-import fastfinder.controller as fc
+import ztf.ztf_controller as zc
+
+
+#Passable arguments when calling the Startup script 
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='Running Fastfinder: The Fast-transient lightcurve identifier tool.')
+
+    parser.add_argument('-mode', dest='fastfinderMode', choices=['STREAM','OBJECT'], help='Run either Fastfinder automatcially on an alert-stream or manually on a specific object in a telescope system. Mandatory - default: "STREAM".', default = 'OBJECT')
+    parser.add_argument('-system', dest='telescopeSystem', choices=['ATLAS','LSST','PAN-STARRS','ZTF'], help='Telescope system on which to run Fastfinder. Mandatory - default: "ZTF". Note that "ATLAS and "PANSTARRS" are unavailable if running Fastfinder in "AUTO" mode.', default = 'ZTF')
+    parser.add_argument('-objid', dest='objectID', help='ID of an individual object in a telescope system. Required only if running Fastfinder Manually.', default='ZTF22aaibbvy')
+    parser.add_argument('-debug', dest='debug', choices=[1,0], help='Run Fastfinder with the Debug modules turned on/off. Mandatory - default: Off', default = 1)
+    args = parser.parse_args()
+
 
 #Create and configure logger
 datetime_now = datetime.now().strftime("logs/%Y-%m-%d")
@@ -21,38 +29,12 @@ logger.addHandler(fh)
 
 
 # Log the starting time of the annotator
-logger.info("Lasair-Fastfinder Started.")
+logger.info(f"Fastfinder started using config: {args}")
 
 
-# fetch the alertsream from Lasair
-logger.info("Fetching Lasair Alertstream...")
-alertstream, LClient = ssfe.LasairStreamFetcher(logger)
-logger.info("Fetch Completed!")
-if len(alertstream) == 0:
-    logger.warning("No alerts were retrieved. Cannot proceed with Fastfinder annotations.")
-    exit()
+# Determine which functions to run based on user input
 
-
-# filter the objects retrieved from the alertsream to quick dump slow longlived
-logger.info("Dumping bad Objects...")
-alertstream = ssfi.LasairStreamFilter(alertstream, logger)
-logger.info("Dump Completed!")
-
-
-# call the controller of the fastfinder classifier
-# pass in the list of objects from the alertsream and recieve classifiactions back
-logger.info("Obtaining FastFinder Classifications...")
-classifiactions = fc.controller(alertstream, logger)
-logger.info("Classifications Finished!")
-
-
-# annotate the objects retrieved from the alertsream
-logger.info("Annotating Objects...")
-annotations = ssa.StreamAnnotator(alertstream, logger)
-logger.info("Annotations Completed!")
-
-
-# write out the annotations to Lasair
-logger.info("Writing Annotations To Lasair...")
-ssw.LasairAnnotationWriter(annotations, LClient, logger)
-logger.info("Write-up Completed!")
+if args.fastfinderMode == 'STREAM' and args.telescopeSystem == 'ZTF':
+    zc.ZTFstream(logger, args.debug)
+if args.fastfinderMode == 'OBJECT' and args.telescopeSystem == 'ZTF':
+    zc.ZTFobject(args.objectID, logger, args.debug)

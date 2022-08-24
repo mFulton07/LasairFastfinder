@@ -4,10 +4,10 @@ import math as m
 from matplotlib import pyplot as plt
 
 
-def setupModelLightCurves (alertstream, templates, logger):
+def setupModelLightCurves (objectset, templates, logger):
 
-    # Deal with objects in the alertstream first
-    for object in alertstream:
+    # Deal with objects in the list of objects first
+    for object in objectset:
         
         # iterate through the different singleband lightcurves
         for filter in object['lightcurve']['raw_singlebands']:
@@ -20,14 +20,16 @@ def setupModelLightCurves (alertstream, templates, logger):
     # Deal with templates in the template datastore next
     for spec_type in templates:
 
-        # iterate through each of the templates of the different spectral types
-        for template in templates[spec_type]:
+        # take only the first template of the different spectral types
+        first_template_key = list(templates[spec_type])[0]
+        template = templates[spec_type][first_template_key]
+        
+        # iterate through the different singleband lightcurves
+        for filter in template['lightcurve']['model_singlebands']:
+            modeldata = template['lightcurve']['model_singlebands'][filter]
+            plotModelLightCurves('temp', 0, modeldata, spec_type+' -- '+first_template_key+' -- '+filter, logger)
 
-            # iterate through the different singleband lightcurves
-            for filter in templates[spec_type][template]['lightcurve']['model_singlebands']:
-                modeldata = templates[spec_type][template]['lightcurve']['model_singlebands'][filter]
-                plotModelLightCurves('temp', 0, modeldata, spec_type+' -- '+template+' -- '+filter, logger)
-    return
+    return plt.show()
 
 
 
@@ -71,8 +73,5 @@ def plotModelLightCurves(mode, rawdata, modeldata, title, logger):
     axs.set_xlabel(f"Phase W.R.T. Explosion Epoch [Days]")
     axs.set_ylabel(f"Magnitude [AB]")
     axs.invert_yaxis()
-    
-
-    plt.show()
     
     return

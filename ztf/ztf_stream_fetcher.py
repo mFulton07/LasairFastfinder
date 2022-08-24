@@ -5,37 +5,36 @@ from datetime import datetime
 from alive_progress import alive_bar
 
 
-def LasairStreamFetcher(logger):
-    # use a new group_id each time
-    # group_id is dervied from the current time, therefore will always be unique and forever increasing
-    datetime_now = datetime.now().strftime("%Y%m%d%H%M%S")
-    group_id = 'g' + datetime_now
-    #group_id = 'FastfinderBookmark'
+def LasairStreamFetcher(logger, debug):
+    # bookmark the alert-stream to prevent reingesting the enitre stream everytime Fastfinder is ran
+    if debug == 1:
+         # for debugging use the config below to create new bookmarks and force a reingest of the entire stream
+        group_id = 'TempBookmark_' + datetime.now().strftime("%Y%m%d%H%M%S")
+    else:
+        # for production use the group_id in the properties file
+        group_id = 'FastfinderBookmark'
 
-    # this corresponds to a query-stream from Lasair that extracts all extragalactic transients within 200 Mpc according to the Sherlock distances
-    # see https://lasair-iris.roe.ac.uk/query/97/
-    # and https://lasair-iris.roe.ac.uk/streams/lasair_144TransientsWithin200Mpc/
-    topic_in = 'lasair_144TransientsWithin200Mpc'
+    # this is the kafka consumer that we can pull alerts from
+    consumer = lasair.lasair_consumer(properties.kafka_port, group_id, properties.topic_in)
 
-    # this is the kafka consumer that we can suck alerts from
-    consumer = lasair.lasair_consumer('kafka.lsst.ac.uk:9092', group_id, topic_in)
-
-    # the lasair client will be used for pulling all the info about the object
-    # L = lasair.lasair_client(settings.token, endpoint='http://192.41.108.37:8080/api')
-    # L = lasair.lasair_client(settings.token, endpoint='http://lasair-iris.roe.ac.uk/api')
-    LClient = lasair.lasair_client(properties.token)
+    # the lasair client will be used for pulling all the info about the object from the database
+    client = lasair.lasair_client(properties.token, endpoint=properties.endpoint)
 
     # limit to retruning 1,000,000 alerts
-    # for testing keep this limit lower at 10 alerts
-    objectsets = []
-    max_alert = 10
+    # for debugging keep this limit lower at 10 alerts
+    if debug == 1:
+        max_alert = 10
+    else:
+        max_alert = 1000000
     n_alert_unq = 0
     n_alert_dup = 0
+    objectsets = []
     with alive_bar(max_alert) as bar:
         while n_alert_unq < max_alert:
             # check each alert packet in turn
             msg = consumer.poll(timeout=30)
             if msg is None:
+                logger.error('Failed to retirve the Stream:{properties.topic_in} from Lasiar Consumer on Port:{properties.kafka_port}. Connection timed out (30s).')
                 break
             elif msg.error():
                 logger.error(str(msg.error()))
@@ -56,23 +55,26 @@ def LasairStreamFetcher(logger):
                         objset['objectId'] = jmsg['OBJECT_ID']
                         objset['objectData'] = {"ramean":jmsg['RA_DEG'], "decmean":jmsg['DEC_DEG'], "mjdmax":jmsg['LATEST_MJD']}
                         objset['sherlock'] = {"classification":jmsg['SHERLOCK_OBJECT_CLASSIFICATION'], "hostname":jmsg['SHERLOCK_HOST_NAME'], "hostz":jmsg['SHERLOCK_HOST_Z'], "hostphotz":jmsg['SHERLOCK_HOST_PHOT_Z'], "hostphotzerr":jmsg['SHERLOCK_HOST_PHOT_Z_ERR'], "hostdistance":jmsg['SHERLOCK_HOST_Z_DIST'], "hostdirectdistance":jmsg['SHERLOCK_HOST_DIRECT_DIST']}
-                        objset['lightcurve'] = handleAlert(jmsg['OBJECT_ID'], LClient, logger)
-                        objset['lightcurve']['raw_singlebands'] = {}
-                        objset['lightcurve']['model_singlebands'] = {}
+                        objset['lightcurve'] = {
+                            'raw_multibands': handleAlert(jmsg['OBJECT_ID'], client, logger),
+                            'raw_singlebands' : {},
+                            'model_singlebands' : {}
+                        }
                         # finally add the "object set" to the internal list
                         objectsets.append(objset)
                         n_alert_unq += 1
             bar()
 
     logger.info(f"Read {n_alert_unq} unique alerts and {n_alert_dup} duplicated alerts.")
-    return objectsets, LClient
+    return objectsets, client
 
 
 # this function deals with an object ID once it is received from Lasair
-def handleAlert(objectId, LClient, logger):
+def handleAlert(objectId, client, logger):
     # from the object ID, we can get all the info that Lasair has on the object in the alert packet
     try:
-        candidateInfo = LClient.objects([objectId])[0]
+        objectInfo = client.objects([objectId])[0]
+        candidateInfo = objectInfo['candidates']
     except Exception as err:
         logger.error(f'Unable to grab ligthcurve for: {objectId} -- ' + str(err))
     

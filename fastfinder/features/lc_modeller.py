@@ -2,14 +2,14 @@ import numpy as np
 import math as m
 from scipy.optimize import curve_fit
 
-def modelLightCurves(alertstream, templates, logger):
+def modelLightCurves(objectset, templates, logger):
 
-    # split the multiband lightcurves of the objects in the alertstream and templates in template datastore into singleband lightcurves
-    alertstream, templates = splitLightCurves(alertstream, templates, logger)
+    # split the multiband lightcurves of the objects in the list of objects and templates in template datastore into singleband lightcurves
+    objectset, templates = splitLightCurves(objectset, templates, logger)
 
     # Templates exist already modelled
-    # Need to produce models for only objects in the alertstream
-    for object in alertstream:
+    # Need to produce models for only the objects
+    for object in objectset:
         
         # iterate through the different singleband lightcurves
         for filter in object['lightcurve']['raw_singlebands']:
@@ -28,17 +28,25 @@ def modelLightCurves(alertstream, templates, logger):
                 #xModel, yModel, yModelErr = scipyCurveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
                 object['lightcurve']['model_singlebands'][filter] = [xModel,yModel,yModelErr]
 
-    return alertstream, templates
+    return objectset, templates
 
 
 
-def splitLightCurves(alertstream, templates, logger):
+def splitLightCurves(objectset, templates, logger):
 
-    # Deal with objects in the alertstream first
-    for object in alertstream:
+    # Deal with the objects first
+    for object in objectset:
 
-        # extract the entire mutliband lightcurve and sort epochs by JD
-        object_lc = [epoch for epoch in sorted(object['lightcurve']['candidates'], key=lambda d: d['jd'])]
+        # extract the entire multiband lightcurve and sort epochs by JD
+        object_lc = [epoch for epoch in sorted(object['lightcurve']['raw_multibands'], key=lambda d: d['jd'])]
+
+        
+        # append a global phase value to the multiband lightcurve epochs
+        # phase variable w.r.t to first detection in any filter
+        first_det = [epoch for epoch in object_lc if 'candid' in epoch][0]
+        for epoch in object_lc:
+            epoch['phase'] = round(epoch['jd'] - first_det['jd'], 5)
+        
         
         # separate the multiband lightcurve into its separate band lighcures
         object_lc_g = []
@@ -49,38 +57,47 @@ def splitLightCurves(alertstream, templates, logger):
             elif epoch['fid'] == 2:
                 object_lc_r.append(epoch)
 
-        # loop through each single band lightcurve and append a phase variable w.r.t to explosion epoch
-        # explosion epoch defined as the mid-point between the first detection and last deep non-detection
-        # or first detection if there are no deep non-detections
-        # deep non-detection defined as having identical or better seeing than the first detection minus the first detection error
+        # loop through each single band lightcurve and append a synthetic final detection if applicable
+        # synthetic final detection is based on the non-detection that occurs right after the real final detection
         for lc_filter in [object_lc_g, object_lc_r]:
 
             if len(lc_filter) > 0:
                 
-                # find the JD of the first detection in the single filter lightcurve
-                first_det_idx = next((idx for idx, epoch in enumerate(lc_filter) if 'candid' in epoch), None)
-                # if all epochs in the single filter lightcurve are non-detections then skip over filter
-                if first_det_idx == None:
-                    lc_filter = []
-                    continue
-                else:
-                    first_det_jd = lc_filter[first_det_idx]['jd']
-                    first_det_mag_thold = lc_filter[first_det_idx]['magpsf'] - 0.5*lc_filter[first_det_idx]['sigmapsf']
-                
-                # make a list of all the non-detections that are deeper than and occur before the first detections
-                # and get the JD of the latest non-detection to then estimate the JD of the explosion epoch
-                non_dets = [epoch for epoch in lc_filter if 'candid' not in epoch and epoch['magpsf'] >= first_det_mag_thold and epoch['jd'] < first_det_jd]
-                if len(non_dets) > 0:
-                    last_non_det_jd = max(non_dets, key=lambda x:x['jd'])['jd']
-                else:
-                    last_non_det_jd = first_det_jd
-                explosion_epoch_jd = first_det_jd - ((first_det_jd - last_non_det_jd) / 2)
+                # make a list of all the detections in the single band lightcurve
+                all_dets_lst = [epoch for epoch in lc_filter if 'candid' in epoch]
 
-                # append the phase variable to each epoch
-                for epoch in lc_filter:
-                    epoch['phase'] = round(epoch['jd'] - explosion_epoch_jd, 1)
+                # make a list of all the non detections that occured after the real final detection
+                if len(all_dets_lst) > 0:
+                    final_det = all_dets_lst[-1]
+                    post_non_dets_lst = [epoch for epoch in lc_filter if 'candid' not in epoch and epoch['jd'] > final_det['jd']]
+
+                if len(post_non_dets_lst) > 0:
+                    post_non_det = post_non_dets_lst[0]
+                    synth_epoch = {
+                        'candid': 'synthetic',
+                        'jd': post_non_det['jd'],
+                        'ra': final_det['ra'],
+                        'dec': final_det['dec'],
+                        'fid': post_non_det['fid'], 
+                        'nid': final_det['nid'],
+                        'magpsf': post_non_det['magpsf'],
+                        'sigmapsf': 0.30, 
+                        'magnr': None,
+                        'sigmagnr': None,
+                        'magzpsci': None,
+                        'isdiffpos': final_det['isdiffpos'],
+                        'ssdistnr':None,
+                        'ssnamenr': None,
+                        'drb': None,
+                        'mjd': post_non_det['mjd'],
+                        'since_now': post_non_det['since_now'],
+                        'utc': final_det['utc'],
+                        'phase': post_non_det['phase']}
+
+                    # add the synthetic epoch
+                    lc_filter.append(synth_epoch)
         
-        # finally add the separated singleband lightcurves to the lightcurve directory of the object in the alertstream 
+        # finally add the separated singleband lightcurves to the lightcurve directory of the object
         object['lightcurve']['raw_singlebands']['lsst-g'] = object_lc_g
         object['lightcurve']['raw_singlebands']['lsst-r'] = object_lc_r
 
@@ -172,7 +189,7 @@ def splitLightCurves(alertstream, templates, logger):
                 yData = [epoch['magpsf'] for epoch in singleband_lc]
                 templates[spec_type][template]['lightcurve']['model_singlebands']['atlas-o'] = [xData,yData]
 
-    return alertstream, templates
+    return objectset, templates
 
 
 
@@ -239,7 +256,7 @@ def polyResidualCurveFitting(xData, yData, yDataErr, logger, objectId):
         weights = np.ones(len(yDataErr))
     
     # define the order of the polynomial fit using the number of epochs in the input lightcurve
-    deg = m.floor(m.sqrt(len(xData)))
+    deg = m.ceil(m.sqrt(len(xData)))
 
     # fit an nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
     popt = np.polyfit(xData, yData, deg, w=weights, cov=False)
@@ -281,7 +298,7 @@ def scipyCurveFitting(xData, yData, yDataErr, logger, objectId):
         weights = np.ones(len(yDataErr))
     
     # define the order of the polynomial fit using the number of epochs in the input lightcurve
-    deg = m.floor(m.sqrt(len(xData)))
+    deg = m.ceil(m.sqrt(len(xData)))
 
     # fit an nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
     # and obtain the uncertainties of the coefficients themselves
