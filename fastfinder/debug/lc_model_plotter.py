@@ -62,7 +62,7 @@ def plotModelLightCurves(mode, rawdata, modeldata, title, logger):
         axs.errorbar(raw_xData, raw_yData, raw_yDataErr, c='black', ls='none', marker='o', markersize=5, zorder=15, label='Raw Data')
         axs.scatter(raw_xNonData, raw_yNonData, c='black', marker='v', zorder=15)
         axs.plot(model_xData, model_yData, c='dimgrey', linestyle='--', zorder=10, label='Model Data')
-        axs.fill_between(model_xData, model_yData - model_yDataErr, model_yData + model_yDataErr, color='gainsboro', zorder=5)
+        axs.fill_between(model_xData, [a_i - b_i for a_i, b_i in zip(model_yData, model_yDataErr)], [a_i + b_i for a_i, b_i in zip(model_yData, model_yDataErr)], color='gainsboro', zorder=5)
     elif mode == 'temp':
         axs.plot(model_xData, model_yData, c='dimgrey', linestyle='--', zorder=10, label='Model Data')
 

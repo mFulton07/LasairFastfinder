@@ -9,3 +9,4 @@ idna==3.3
 lasair==0.0.3
 requests==2.26.0
 urllib3==1.26.7
+limfit

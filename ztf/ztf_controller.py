@@ -1,9 +1,8 @@
 import ztf.ztf_stream_fetcher as sfe
 import ztf.ztf_stream_filter as sfi
-import ztf.ztf_stream_annotator as sa
 import ztf.ztf_stream_writer as sw
 import ztf.ztf_object_fetcher as owe
-import fastfinder.controller as fc
+import fastfinder.fastfinder_controller as fc
 
 
 def ZTFstream(logger, debug):
@@ -23,14 +22,14 @@ def ZTFstream(logger, debug):
     logger.info("Dump Completed!")
 
     # call the controller of the fastfinder classifier
-    # pass in the list of objects from the alertsream and recieve annotations back
-    logger.info("Obtaining FastFinder Annotations...")
-    annotations = fc.controller('stream', alertstream, logger, debug)
-    #logger.info("Classifications Finished!")
+    # pass in the list of objects from the alertsream and recieve an annotated alertstream back
+    logger.info("Obtaining FastFinder Lightcurve Features...")
+    alertstream = fc.controller('stream', alertstream, logger, debug)
+    logger.info("Lightcurve Features Obtained!")
 
     # write out the annotations to Lasair
     logger.info("Writing Annotations To Lasair...")
-    sw.LasairAnnotationWriter(annotations, LClient, logger)
+    sw.LasairAnnotationWriter(alertstream, LClient, logger)
     logger.info("Write-up Completed!")
 
 

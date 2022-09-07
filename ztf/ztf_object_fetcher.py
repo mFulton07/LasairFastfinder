@@ -26,7 +26,8 @@ def LasairObjectFetcher(objid, logger):
         objset['lightcurve'] = {
                             'raw_multibands': objectInfo['candidates'],
                             'raw_singlebands' : {},
-                            'model_singlebands' : {}
+                            'model_singlebands' : {},
+                            'features' : {}
                         }
         # finally add the "object set" to the internal list
         objectsets.append(objset)

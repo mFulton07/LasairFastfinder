@@ -23,9 +23,9 @@ def LasairStreamFetcher(logger, debug):
     # limit to retruning 1,000,000 alerts
     # for debugging keep this limit lower at 10 alerts
     if debug == 1:
-        max_alert = 10
+        max_alert = 100
     else:
-        max_alert = 1000000
+        max_alert = 1000
     n_alert_unq = 0
     n_alert_dup = 0
     objectsets = []
@@ -58,7 +58,8 @@ def LasairStreamFetcher(logger, debug):
                         objset['lightcurve'] = {
                             'raw_multibands': handleAlert(jmsg['OBJECT_ID'], client, logger),
                             'raw_singlebands' : {},
-                            'model_singlebands' : {}
+                            'model_singlebands' : {},
+                            'features' : {}
                         }
                         # finally add the "object set" to the internal list
                         objectsets.append(objset)
