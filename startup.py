@@ -10,7 +10,7 @@ if __name__ == '__main__':
 
     parser.add_argument('-mode', dest='fastfinderMode', choices=['STREAM','OBJECT'], help='Run either Fastfinder automatcially on an alert-stream or manually on a specific object in a telescope system. Mandatory - default: "STREAM".', default = 'STREAM')
     parser.add_argument('-system', dest='telescopeSystem', choices=['ATLAS','LSST','PAN-STARRS','ZTF'], help='Telescope system on which to run Fastfinder. Mandatory - default: "ZTF". Note that "ATLAS and "PANSTARRS" are unavailable if running Fastfinder in "AUTO" mode.', default = 'ZTF')
-    parser.add_argument('-objid', dest='objectID', help='ID of an individual object in a telescope system. Required only if running Fastfinder Manually.', default='ZTF22aaibbvy')
+    parser.add_argument('-objid', dest='objectID', help='ID of an individual object in a telescope system. Required only if running Fastfinder Manually.', default=None)
     parser.add_argument('-debug', dest='debug', choices=[1,0], help='Run Fastfinder with the Debug modules turned on/off. Mandatory - default: Off', default = 1)
     args = parser.parse_args()
 
@@ -36,5 +36,5 @@ logger.info(f"Fastfinder started using config: {args}")
 
 if args.fastfinderMode == 'STREAM' and args.telescopeSystem == 'ZTF':
     zc.ZTFstream(logger, args.debug)
-if args.fastfinderMode == 'OBJECT' and args.telescopeSystem == 'ZTF':
+elif args.fastfinderMode == 'OBJECT' and args.telescopeSystem == 'ZTF':
     zc.ZTFobject(args.objectID, logger, args.debug)

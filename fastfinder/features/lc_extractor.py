@@ -1,26 +1,7 @@
 import math as m
 
-def featureExtractor(objectset, templates, logger):
+def fastFeatureExtractor(objectset, logger):
     
-    # extract features from the templates first
-    for spec_type in templates:
-
-        # iterate through each of the templates of the different spectral types
-        for template in templates[spec_type]:
-
-            # list the model singleband lightcurves
-            template_lc_list = templates[spec_type][template]['lightcurve']['model_singlebands']
-
-            # iterate through each of the singleband lightcurves and extract lightcurve features
-            for singleband in template_lc_list:
-                lightcurve = template_lc_list[singleband]
-
-                # calculate delcine rate one day after maximum light
-                decline_rate, decline_rate_err = extractDeclineRate('template', lightcurve, 1)
-                templates[spec_type][template]['lightcurve']['features'][singleband]['peak_oneday_decline_val'] = decline_rate
-                templates[spec_type][template]['lightcurve']['features'][singleband]['peak_oneday_decline_err'] = decline_rate_err
-    
-
     # extract features from the objects in the list of objects
     for object in objectset:
 
@@ -30,46 +11,55 @@ def featureExtractor(objectset, templates, logger):
         # iterate through each of the singleband lightcurves and extract lightcurve features
         for singleband in object_lc_list:
             lightcurve = object_lc_list[singleband]
+            if len(lightcurve) > 0:
 
-            # calculate delcine rate one day after maximum light
-            decline_rate, decline_rate_err = extractDeclineRate('object', lightcurve, 1)
-            object['lightcurve']['features'][singleband]['peak_oneday_decline_val'] = decline_rate
-            object['lightcurve']['features'][singleband]['peak_oneday_decline_err'] = decline_rate_err
+                # calculate general incline rate from first epoch to peak
+                incline_rate, incline_rate_err = extractGeneralRate(lightcurve, 'incline')
+                object['lightcurve']['features'][singleband]['general_incline_rate_val'] = incline_rate
+                object['lightcurve']['features'][singleband]['general_incline_rate_err'] = incline_rate_err
 
-    return objectset, templates
+                # calculate general delcine rate from peak to latest epoch
+                decline_rate, decline_rate_err = extractGeneralRate(lightcurve, 'decline')
+                object['lightcurve']['features'][singleband]['general_decline_rate_val'] = decline_rate
+                object['lightcurve']['features'][singleband]['general_decline_rate_err'] = decline_rate_err
+
+    return objectset
 
 
-def extractDeclineRate(type, lightcurve, dayspan):
+def extractGeneralRate(lightcurve, rateform):
 
+    # list out the data components
     phase = lightcurve[0]
     mags = lightcurve[1]
-    if type == 'object':
-        errs = lightcurve[2]
+    errs = lightcurve[2]
+    
+    # find the values of mag and phase at maximum light
+    peak_mag = min(mags)
+    peak_idx = mags.index(peak_mag)
+    peak_phase = phase[peak_idx]
+    peak_err = errs[peak_idx]
+    
 
-    try:
-        # find the values of mag and phase at maximum light
-        peak_mag = min(mags)
-        peak_idx = mags.index(peak_mag)
-        peak_phase = phase[peak_idx]
-        if type == 'object':
-            peak_err = errs[peak_idx]
-        else:
-            peak_err = 0.0
+    # find the values of the mag and phase before or after maximum light
+    if rateform == 'incline':
+        dayspan_idx = 0
+    elif rateform == 'decline':
+        dayspan_idx = len(mags) - 1
+    dayspan_mag = mags[dayspan_idx]
+    dayspan_phase = phase[dayspan_idx]
+    dayspan_err = errs[dayspan_idx]
 
-        # find the values of the mag and phase at the desired dayspan after maximum light
-        dayspan_phase = peak_phase + dayspan
-        dayspan_idx = phase.index(dayspan_phase)
-        dayspan_mag = mags[dayspan_idx]
-        if type == 'object':
-            dayspan_err = errs[dayspan_idx]
-        else:
-            dayspan_err = 0.0
+    # calculate incline/decline rate and error if applicable
+    if dayspan_idx != peak_idx:
+        dm = peak_mag - dayspan_mag
+        dt = peak_phase - dayspan_phase
+        dmdt = round(dm/dt, 3)
+        dmdt_err = round(m.sqrt((peak_err**2) + (dayspan_err**2)) / dt, 3)
+        # turn decline rate into a positive value
+        if rateform == 'decline':
+            dmdt * -1.0
+    else:
+        dmdt = 'unknown'
+        dmdt_err = 'unknown'
 
-        # calculate decline rate and error if applicable
-        decline_rate = round((dayspan_mag - peak_mag) / dayspan,3)
-        decline_rate_err = round((m.sqrt((peak_err**2) + (dayspan_err**2))) / dayspan,3)
-    except:
-        decline_rate = 'unknown'
-        decline_rate_err = 'unknown'
-
-    return decline_rate, decline_rate_err
+    return dmdt, dmdt_err

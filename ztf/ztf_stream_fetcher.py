@@ -23,18 +23,18 @@ def LasairStreamFetcher(logger, debug):
     # limit to retruning 1,000,000 alerts
     # for debugging keep this limit lower at 10 alerts
     if debug == 1:
-        max_alert = 100
+        max_alert = 10
     else:
         max_alert = 1000
     n_alert_unq = 0
     n_alert_dup = 0
     objectsets = []
     with alive_bar(max_alert) as bar:
-        while n_alert_unq < max_alert:
+        while (n_alert_unq+n_alert_dup) < max_alert:
             # check each alert packet in turn
             msg = consumer.poll(timeout=30)
             if msg is None:
-                logger.error('Failed to retirve the Stream:{properties.topic_in} from Lasiar Consumer on Port:{properties.kafka_port}. Connection timed out (30s).')
+                logger.error(f'Failed to retirve the Stream:{properties.topic_in} from Lasiar Consumer on Port:{properties.kafka_port}. Connection timed out (30s).')
                 break
             elif msg.error():
                 logger.error(str(msg.error()))
@@ -42,9 +42,9 @@ def LasairStreamFetcher(logger, debug):
             else:
                 # if the alert packet is good then write an "object set" to an internal list of object sets
                 jmsg = json.loads(msg.value())
-                if 'OBJECT_ID' in jmsg:
+                if 'objectId' in jmsg:
                     # check if the object inside the current alert packet has already been seen from a previous alert packet
-                    if any(jmsg['OBJECT_ID'] in d['objectId'] for d in objectsets):
+                    if any(jmsg['objectId'] in d['objectId'] for d in objectsets):
                         # if the object has already been seen then skip it over
                         n_alert_dup += 1
                     else:
@@ -52,11 +52,11 @@ def LasairStreamFetcher(logger, debug):
                         # then query the Lasair database to grab the lightcurve
                         # and grab the physical and sherlock properties from the alert packet
                         objset = {}
-                        objset['objectId'] = jmsg['OBJECT_ID']
+                        objset['objectId'] = jmsg['objectId']
                         objset['objectData'] = {"ramean":jmsg['RA_DEG'], "decmean":jmsg['DEC_DEG'], "mjdmax":jmsg['LATEST_MJD']}
                         objset['sherlock'] = {"classification":jmsg['SHERLOCK_OBJECT_CLASSIFICATION'], "hostname":jmsg['SHERLOCK_HOST_NAME'], "hostz":jmsg['SHERLOCK_HOST_Z'], "hostphotz":jmsg['SHERLOCK_HOST_PHOT_Z'], "hostphotzerr":jmsg['SHERLOCK_HOST_PHOT_Z_ERR'], "hostdistance":jmsg['SHERLOCK_HOST_Z_DIST'], "hostdirectdistance":jmsg['SHERLOCK_HOST_DIRECT_DIST']}
                         objset['lightcurve'] = {
-                            'raw_multibands': handleAlert(jmsg['OBJECT_ID'], client, logger),
+                            'raw_multibands': handleAlert(jmsg['objectId'], client, logger),
                             'raw_singlebands' : {},
                             'model_singlebands' : {},
                             'features' : {}

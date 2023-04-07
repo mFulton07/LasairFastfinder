@@ -17,10 +17,10 @@ def controller(mode, objectset, logger, debug):
     if debug == 1:
         fdlcmp.setupModelLightCurves(objectset, templates, logger)
     
-    # extract lightcurve features for the templates and objects in the list of objects
-    objectset, templates = fflce.featureExtractor(objectset, templates, logger)
-
+    # extract the brief lightcurve features for objects in the alert stream 
+    # and compare to fastfinder thresholds for annotations
     if mode == 'stream':
+        objectset = fflce.fastFeatureExtractor(objectset, logger)
         objectset = fffc.contrastFeatureThresholds(objectset, logger)
 
     return objectset

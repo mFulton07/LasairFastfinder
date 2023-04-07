@@ -1,13 +1,17 @@
 import numpy as np
 import math as m
+from datetime import datetime
 
 def modelLightCurves(objectset, templates, logger):
 
     # split the multiband lightcurves of the objects in the list of objects and templates in template datastore into singleband lightcurves
     objectset, templates = splitLightCurves(objectset, templates, logger)
 
-    # Templates exist already modelled
-    # Need to produce models for only the objects
+    # for the list of objects, bin and average detections that occur on the same night in the singleband lightcurves
+    objectset = binLightCurves(objectset, logger)
+
+    # templates exist already modelled
+    # need to produce models for only the objects
     for object in objectset:
         
         # iterate through the different singleband lightcurves
@@ -81,7 +85,7 @@ def splitLightCurves(objectset, templates, logger):
                         'fid': post_non_det['fid'], 
                         'nid': final_det['nid'],
                         'magpsf': post_non_det['magpsf'],
-                        'sigmapsf': 0.03, 
+                        'sigmapsf': 0.3, 
                         'magnr': None,
                         'sigmagnr': None,
                         'magzpsci': None,
@@ -211,6 +215,113 @@ def splitLightCurves(objectset, templates, logger):
 
 
 
+def binLightCurves(objectset,logger):
+
+    # iterate through each object in the dataset
+    for object in objectset:
+        
+        # iterate through the different filter singleband lightcurves
+        for filter in object['lightcurve']['raw_singlebands']:
+
+            # grab the single band lightcurve for the filter in iteration
+            singleband_lc = [epoch for epoch in object['lightcurve']['raw_singlebands'][filter] if 'candid' in epoch]
+
+            # if there is at least one epoch in the lightcurve
+            stacked_bins = [] 
+            if len(singleband_lc) > 0:
+                
+                # define the MJD binning size as 0.125 days (3 hours)
+                binesize_thold = 0.125
+                binsize_limits = round(binesize_thold/2,4)
+                
+                # create a list of the dection MJDs
+                # and find the maximum and minimum MJD
+                mjds_list = []
+                for record in singleband_lc:
+                    mjds_list.append(round(record['mjd'],3))
+                max_mjd = max(mjds_list) - binsize_limits + binesize_thold
+                min_mjd = min(mjds_list) + binsize_limits
+
+                # create list of binning MJDs based on the range of detection MJDs and binsize threshold
+                binning_mjds = np.arange(min_mjd, max_mjd, binesize_thold)
+
+                # bin the detections keyed on the binning mjds
+                binned_detections = {}
+                for mjd in binning_mjds:
+                    binned_mjd_dets = []
+                    for detection in singleband_lc:
+                        if (mjd - binsize_limits) <= round(detection['mjd'],3) < (mjd + binsize_limits):
+                            binned_mjd_dets.append(detection)
+                    binned_detections[mjd] = binned_mjd_dets
+    
+                # drop any empty bins
+                # empty bins can occur if the MJD gap between detections is larger than the binsize threshold
+                binned_detections_pop = {k:v for k,v in binned_detections.items() if v}
+
+                # get the list of detections for each bin and flux stack them
+                for bin_mjd, bin_detections in binned_detections_pop.items():
+                    # create stacked versions of the detection dictionary
+                    stacked_mjd = float(sum(key['mjd'] for key in bin_detections)) / len(bin_detections)
+                    stacked_phs = float(sum(key['phase'] for key in bin_detections)) / len(bin_detections)
+                    stacked_snc = float(sum(key['since_now'] for key in bin_detections)) / len(bin_detections)
+                    stacked_fid = float(sum(key['fid'] for key in bin_detections)) / len(bin_detections)
+                    stacked_jd = float(sum(key['jd'] for key in bin_detections)) / len(bin_detections)
+                    stacked_ra = float(sum(key['ra'] for key in bin_detections)) / len(bin_detections)
+                    stacked_dec = float(sum(key['dec'] for key in bin_detections)) / len(bin_detections)
+                    stacked_nid = float(sum(key['nid'] for key in bin_detections)) / len(bin_detections)
+                    
+                    
+                    stacked_bin = {}
+                    sum_weighted_flux = 0
+                    sum_weights = 0
+                    for det in bin_detections:
+                        # turn magnitudes into microjansky flux for stacking
+                        uJy = 10**((det['magpsf'] - 23.9) / -2.5)
+                        duJy = uJy * det['sigmapsf']
+                        # find the sum of the weighted flux and sum of the weights in the bin
+                        weight = 1.0 / (duJy**2)
+                        weighted_flux = uJy * weight
+                        sum_weighted_flux += weighted_flux
+                        sum_weights += weight
+                    # find the weighted mean flux
+                    mean_flux = sum_weighted_flux / sum_weights
+                    # find the the error on the weighted mean flux
+                    mean_dlux = (1.0 / sum_weights)**0.5
+                    # turn stacked flux back into magnitudes
+                    mean_mag = -2.5 * m.log10(mean_flux) + 23.9
+                    mean_dmag = mean_dlux/mean_flux
+
+                    # create a candidate dictonary for the stacked magnitude
+                    stacked_bin = {
+                        'candid': 'stacked',
+                        'jd':stacked_jd,
+                        'ra': stacked_ra,
+                        'dec': stacked_dec,
+                        'fid':stacked_fid,
+                        'nid':stacked_nid,
+                        'magpsf':mean_mag,
+                        'sigmapsf':mean_dmag,
+                        'magnr': None,
+                        'sigmagnr': None,
+                        'magzpsci': None,
+                        'isdiffpos':'t',
+                        'ssdistnr':None,
+                        'ssnamenr': None,
+                        'drb': None,
+                        'mjd':stacked_mjd,
+                        'since_now':stacked_snc,
+                        'utc':datetime.now(),
+                        'phase':stacked_phs
+                    }
+                    stacked_bins.append(stacked_bin)
+
+            # reset the singleband light curve to the stacked version
+            object['lightcurve']['raw_singlebands'][filter] = stacked_bins
+
+    return objectset
+
+
+
 def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
     
     # define weights of the fitting points as the inverse of the error in the input lightcurve magnitudes
@@ -244,23 +355,13 @@ def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
     poly = np.poly1d(popt)
     yModel = poly(xModel)
 
-    # prepare confidence level lightcurves
-    # and obtain the confidence level lightcurve magnitudes based on polynomial function and input phases
-    nstd = 0.3 # to draw "n"-sigma intervals. Currently set to 3-sigma.
-    popt_up = popt + (nstd * perr)
-    popt_dw = popt - (nstd * perr)
-    poly_up = np.poly1d(popt_up)
-    poly_dw = np.poly1d(popt_dw)
-    yModel_up = poly_up(xModel)
-    yModel_dw = poly_dw(xModel)
+    # prepare the confidence level of the lightcurve models
+    # equal to an alternative form of the quadratic sum of the y-axis errors
+    yDataErr_sq = [i**2 for i in yDataErr]
+    yDataErr_squm = (sum(yDataErr_sq))**0.5
+    yDataErr_squmav = yDataErr_squm / (len(yDataErr))**0.5
 
-    # determine the overall model error based on the confidence level lightcurves
-    yModel_up_err = abs(yModel - yModel_up)
-    yModel_dw_err = abs(yModel - yModel_dw)
-    yModel_err = (yModel_up_err + yModel_dw_err) / 2.0
-    
-    # set for testing purposes
-    yModel_err =  np.ones(len(yModel)) * 0.1
+    yModel_err =  np.ones(len(yModel)) * yDataErr_squmav
 
     #Round the model values and change format into list.
     Xmod = xModel.round(1).tolist()

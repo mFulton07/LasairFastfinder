@@ -32,6 +32,8 @@ def loadTemplates(logger):
         for template_name in template_files:
             objectset = {}
             temp_name = template_name.replace('.csv','')
+            if temp_name == '.DS_Store':
+                continue
             try:
                 # fetch the csv file for the template photometry (lightcurve) and load into a pandas dataframe.
                 template_photometry = pd.read_csv(temppath+f'/{spec_type}/{template_name}')

@@ -1,9 +1,14 @@
-peak_magday_incline_r       = 0.6
-peak_magday_incline_r_err   = 0.2
-peak_magday_incline_g       = 0.6
-peak_magday_incline_g_err   = 0.2
+incline_rate_g_val  = 0.500
+incline_rate_g_err  = 0.250
+incline_rate_r_val  = 0.500
+incline_rate_r_err  = 0.250
 
-peak_oneday_decline_g       = 0.3
-peak_oneday_decline_g_err   = 0.2
-peak_oneday_decline_r       = 0.3
-peak_oneday_decline_r_err   = 0.2
+decline_rate_g_val  = 0.300
+decline_rate_g_err  = 0.150
+decline_rate_r_val  = 0.300
+decline_rate_r_err  = 0.150
+
+g__r_blue_val       = -0.250
+g__r_blue_err       = 0.050
+g__r_red_val        = 0.250
+g__r_red_err        = 0.050
