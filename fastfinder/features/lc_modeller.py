@@ -365,7 +365,7 @@ def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
 
     #Round the model values and change format into list.
     Xmod = xModel.round(1).tolist()
-    Ymod = yModel.round(5).tolist()
-    ERRmod = yModel_err.round(5).tolist()
+    Ymod = yModel.round(10).tolist()
+    ERRmod = yModel_err.round(10).tolist()
 
     return Xmod, Ymod, ERRmod

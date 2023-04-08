@@ -1,14 +1,23 @@
-incline_rate_g_val  = 0.500
-incline_rate_g_err  = 0.250
-incline_rate_r_val  = 0.500
-incline_rate_r_err  = 0.250
+incline_rate = +0.600
+decline_rate = +0.300
+g__r_blue    = -0.200
+g__r_red     = +0.200
 
-decline_rate_g_val  = 0.300
-decline_rate_g_err  = 0.150
-decline_rate_r_val  = 0.300
-decline_rate_r_err  = 0.150
-
-g__r_blue_val       = -0.250
-g__r_blue_err       = 0.050
-g__r_red_val        = 0.250
-g__r_red_err        = 0.050
+slsn_mag_lim_max = -24.000
+slsn_mag_lim_min = -20.000
+sn_mag_lim_max   = -20.000
+sn_mag_lim_min   = -16.000
+sb_mag_lim_max   = -17.000
+sb_mag_lim_min   = -15.000
+us_mag_lim_max   = -17.000
+us_mag_lim_min   = -15.000
+kn_mag_lim_max   = -16.100
+kn_mag_lim_min   = -11.100
+lbv_mag_lim_max  = -15.000
+lbv_mag_lim_min  = -11.000
+ilrt_mag_lim_max = -14.000
+ilrt_mag_lim_min = -12.000
+lrn_mag_lim_max  = -12.000
+lrn_mag_lim_min  = -10.000
+nov_mag_lim_max  = -10.500
+nov_mag_lim_min  = -0.500
