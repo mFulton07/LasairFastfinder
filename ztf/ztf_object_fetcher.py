@@ -18,7 +18,7 @@ def LasairObjectFetcher(objid, logger):
     if not objectInfo:
         return None
     else:
-        objectsets = []
+        objectset = []
         objset = {}
         objset['objectId'] = objid
         objset['objectData'] = {"ramean":objectInfo['objectData']['ramean'], "decmean":objectInfo['objectData']['decmean'], "mjdmax":objectInfo['objectData']['jdmax'] - 2400000.5}
@@ -30,6 +30,6 @@ def LasairObjectFetcher(objid, logger):
                             'features' : {}
                         }
         # finally add the "object set" to the internal list
-        objectsets.append(objset)
+        objectset.append(objset)
 
-        return objectsets 
+        return objectset, LClient

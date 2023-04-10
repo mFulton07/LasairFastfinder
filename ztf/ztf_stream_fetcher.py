@@ -21,9 +21,9 @@ def LasairStreamFetcher(logger, debug):
     client = lasair.lasair_client(properties.token, endpoint=properties.endpoint)
 
     # limit to retruning 1,000,000 alerts
-    # for debugging keep this limit lower at 10 alerts
+    # for debugging keep this limit lower at 25 alerts
     if debug == 1:
-        max_alert = 10
+        max_alert = 25
     else:
         max_alert = 1000
     n_alert_unq = 0

@@ -1,7 +1,7 @@
 import ztf.ztf_stream_fetcher as sfe
 import ztf.ztf_stream_filter as sfi
-import ztf.ztf_stream_writer as sw
 import ztf.ztf_object_fetcher as owe
+import ztf.ztf_writer as w
 import fastfinder.fastfinder_controller as fc
 
 
@@ -11,7 +11,7 @@ def ZTFstream(logger, debug):
     logger.info("Fetching Lasair Alertstream...")
     alertstream, LClient = sfe.LasairStreamFetcher(logger, debug)
     if len(alertstream) == 0:
-        logger.warning("Fetch Failed! Cannot proceed with Fastfinder annotations.")
+        logger.warning("Fetch Failed! Cannot proceed with Fastfinder analysis.")
         exit()
     else:
         logger.info("Fetch Completed!")
@@ -19,17 +19,22 @@ def ZTFstream(logger, debug):
     # filter the objects retrieved from the alertsream to quick dump slow longlived
     logger.info("Dumping bad Objects...")
     alertstream = sfi.LasairStreamFilter(alertstream, logger)
-    logger.info("Dump Completed!")
+    if len(alertstream) == 0:
+        logger.warning("All objects were dumped! Cannot proceed with Fastfinder analysis.")
+        exit()
+    else:
+        logger.info("Dump Completed!")
+
 
     # call the controller of the fastfinder classifier
     # pass in the list of objects from the alertsream and recieve an annotated alertstream back
     logger.info("Obtaining FastFinder Lightcurve Features...")
-    alertstream = fc.controller('stream', alertstream, logger, debug)
+    alertstream = fc.controller('STREAM', alertstream, logger, debug)
     logger.info("Lightcurve Features Obtained!")
 
     # write out the annotations to Lasair
     logger.info("Writing Annotations To Lasair...")
-    sw.LasairAnnotationWriter(alertstream, LClient, logger)
+    w.LasairStreamWriter(alertstream, LClient, logger, debug)
     logger.info("Write-up Completed!")
 
 
@@ -38,7 +43,7 @@ def ZTFobject(objectID, logger, debug):
 
     # fetch the alertsream from Lasair
     logger.info("Fetching ZTF Object...")
-    ztfobject = owe.LasairObjectFetcher(objectID, logger)
+    ztfobject, LClient = owe.LasairObjectFetcher(objectID, logger)
     if len(ztfobject) == 0:
         logger.warning("Fetch Failed! Cannot proceed with Fastfinder analysis.")
         exit()
@@ -46,8 +51,15 @@ def ZTFobject(objectID, logger, debug):
         logger.info("Fetch Completed!")
 
     # call the controller of the fastfinder classifier
-    # pass in the list of objects from the alertsream and recieve annotations back
+    # pass in the object and recieve annotations back
     logger.info("Obtaining FastFinder Annotations...")
-    fc.controller('object', ztfobject, logger, debug)
-    #logger.info("Classifications Finished!")
+    fc.controller('OBJECT', ztfobject, logger, debug)
+    logger.info("Lightcurve Features Obtained!")
+
+    #DO EXTRA INFO (TBD)
+
+    # write out the annotations to Lasair
+    logger.info("Writing Annotations To Lasair...")
+    w.LasairObjectWriter(ztfobject, LClient, logger, debug)
+    logger.info("Write-up Completed!")
 

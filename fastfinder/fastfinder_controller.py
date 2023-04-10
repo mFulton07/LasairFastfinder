@@ -19,7 +19,11 @@ def controller(mode, objectset, logger, debug):
     
     # extract the brief lightcurve features for objects in the alert stream 
     # and compare to fastfinder thresholds for annotations
-    if mode == 'stream':
+    if mode == 'STREAM':
+        objectset = fflce.fastFeatureExtractor(objectset, logger)
+        objectset = fffc.contrastFeatureThresholds(objectset, logger)
+    
+    if mode == 'OBJECT':
         objectset = fflce.fastFeatureExtractor(objectset, logger)
         objectset = fffc.contrastFeatureThresholds(objectset, logger)
 

@@ -30,6 +30,7 @@ def contrastFeatureThresholds(objectset, logger):
                         sb_mag_range = np.round(np.arange(thold.sb_mag_lim_max, thold.sb_mag_lim_min+0.1, 0.1).tolist(), 1).tolist()
                         us_mag_range = np.round(np.arange(thold.us_mag_lim_max, thold.us_mag_lim_min+0.1, 0.1).tolist(), 1).tolist()
                         kn_mag_range = np.round(np.arange(thold.kn_mag_lim_max, thold.kn_mag_lim_min+0.1, 0.1).tolist(), 1).tolist()
+                        iax_mag_range = np.round(np.arange(thold.iax_mag_lim_max, thold.iax_mag_lim_min+0.1, 0.1).tolist(), 1).tolist()
                         lbv_mag_range = np.round(np.arange(thold.lbv_mag_lim_max, thold.lbv_mag_lim_min+0.1, 0.1).tolist(), 1).tolist()
                         ilrt_mag_range = np.round(np.arange(thold.ilrt_mag_lim_max, thold.ilrt_mag_lim_min+0.1, 0.1).tolist(), 1).tolist()
                         lrn_mag_range = np.round(np.arange(thold.lrn_mag_lim_max, thold.lrn_mag_lim_min+0.1, 0.1).tolist(), 1).tolist()
@@ -41,6 +42,7 @@ def contrastFeatureThresholds(objectset, logger):
                         sb_overlap = np.arange(max(object_peak_range[0], sb_mag_range[0]), min(object_peak_range[-1], sb_mag_range[-1])+0.1, 0.1).tolist()
                         us_overlap = np.arange(max(object_peak_range[0], us_mag_range[0]), min(object_peak_range[-1], us_mag_range[-1])+0.1, 0.1).tolist()
                         kn_overlap = np.arange(max(object_peak_range[0], kn_mag_range[0]), min(object_peak_range[-1], kn_mag_range[-1])+0.1, 0.1).tolist()
+                        iax_overlap = np.arange(max(object_peak_range[0], iax_mag_range[0]), min(object_peak_range[-1], iax_mag_range[-1])+0.1, 0.1).tolist()
                         lbv_overlap = np.arange(max(object_peak_range[0], lbv_mag_range[0]), min(object_peak_range[-1], lbv_mag_range[-1])+0.1, 0.1).tolist()
                         ilrt_overlap = np.arange(max(object_peak_range[0], ilrt_mag_range[0]), min(object_peak_range[-1], ilrt_mag_range[-1])+0.1, 0.1).tolist()
                         lrn_overlap = np.arange(max(object_peak_range[0], lrn_mag_range[0]), min(object_peak_range[-1], lrn_mag_range[-1])+0.1, 0.1).tolist()
@@ -52,9 +54,11 @@ def contrastFeatureThresholds(objectset, logger):
                         if len(sn_overlap) > 0:
                             peak_mag_resembles.append('SN')
                         if len(sb_overlap) > 0:
-                            peak_mag_resembles.append('Shock Cooling')
+                            peak_mag_resembles.append('Shock-Cooling')
                         if len(us_overlap) > 0:
-                            peak_mag_resembles.append('Ultra Stripped')
+                            peak_mag_resembles.append('Ultra-Stripped')
+                        if len(iax_overlap) > 0:
+                            peak_mag_resembles.append('Faint-Iax')
                         if len(kn_overlap) > 0:
                             peak_mag_resembles.append('KN')
                         if len(lbv_overlap) > 0:
@@ -145,11 +149,11 @@ def contrastFeatureThresholds(objectset, logger):
         
         if len(colours) > 0:
             if 'B' in colours and 'R' not in colours:
-                object['explanation'] = object['explanation'] + f' The most recent multicolor epoch indicates the transinet is extremely blue in colour.'
+                object['explanation'] = object['explanation'] + f' The latest colour models indicate the transient is blue in colour.'
             elif 'B' not in colours and 'R' in colours:
-                object['explanation'] = object['explanation'] + f' The most recent multicolor epoch indicates the transinet is extremely red in colour.'
+                object['explanation'] = object['explanation'] + f' The latest colour models indicate the transient is red in colour.'
             else:
-                object['explanation'] = object['explanation'] + f' The most recent multicolor epoch indicates the transient has no extreme colour.'
+                object['explanation'] = object['explanation'] + f' The latest colour models indicate the transient has no obivous colour deviation.'
         
         object['classdict'] = object_lc_features
                     

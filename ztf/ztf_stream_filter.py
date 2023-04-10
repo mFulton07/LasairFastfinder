@@ -15,7 +15,7 @@ def LasairStreamFilter(alertstream, logger):
 
         # next remove objects from the alertstream if 
         # 1. The full lightcurve has only one detection in each filter
-        # 2. The full lightcurve has historical detections
+        # 2. The full lightcurve has historical detections.
 
         # reduce lightcurve to only detections for filtering process
         dets_lc = [epoch for epoch in full_lc if 'candid' in epoch]
@@ -34,12 +34,11 @@ def LasairStreamFilter(alertstream, logger):
             continue
         
         # filter stage 2
-        #max_jd = max(dets_lc, key=lambda d: d['jd'])['jd']
         historical_dets_cnt = 0
         for detection in dets_lc:
             if detection['since_now'] < -30:
                 historical_dets_cnt += 1
-        if historical_dets_cnt > 3:
+        if historical_dets_cnt > 1:
             obj_name_str += object['objectId'] +' (>30d), '
             alertstream.remove(object)
             continue

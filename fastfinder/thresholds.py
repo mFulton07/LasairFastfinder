@@ -1,18 +1,20 @@
-incline_rate = +0.600
-decline_rate = +0.300
-g__r_blue    = -0.200
-g__r_red     = +0.200
+incline_rate = +0.500
+decline_rate = +0.250
+g__r_blue    = -0.300
+g__r_red     = +0.300
 
 slsn_mag_lim_max = -24.000
-slsn_mag_lim_min = -20.000
-sn_mag_lim_max   = -20.000
+slsn_mag_lim_min = -21.000
+sn_mag_lim_max   = -21.000
 sn_mag_lim_min   = -16.000
 sb_mag_lim_max   = -17.000
 sb_mag_lim_min   = -15.000
 us_mag_lim_max   = -17.000
 us_mag_lim_min   = -15.000
 kn_mag_lim_max   = -16.100
-kn_mag_lim_min   = -11.100
+kn_mag_lim_min   = -12.000
+iax_mag_lim_max  = -16.000
+iax_mag_lim_min  = -12.000
 lbv_mag_lim_max  = -15.000
 lbv_mag_lim_min  = -11.000
 ilrt_mag_lim_max = -14.000
