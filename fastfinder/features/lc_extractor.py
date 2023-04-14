@@ -1,4 +1,5 @@
 import math as m
+import numpy as np
 
 def fastFeatureExtractor(objectset, logger):
     
@@ -155,37 +156,46 @@ def extractLatestColour(bluefil, redfil):
     redfil_mags = redfil[1]
     redfil_errs = redfil[2]
 
-    # determine which filter has shortage phase coverage
-    # that filter will determine when the latest colour measurement if possible
-    bluefil_max_phase = max(bluefil_phase)
-    redfil_max_phase = max(redfil_phase)
+    # first check if the different colour models overlap at all
+    colours_overlap = np.arange(max(bluefil_phase[0], redfil_phase[0]), min(bluefil_phase[-1], redfil_phase[-1])+0.1, 0.1).tolist()
 
-    phase_diff = bluefil_max_phase-redfil_max_phase
+    if len(colours_overlap) > 0:
 
-    # if phase diff is negative then the bluer filter has the shortest phase coverage
-    # colour will be measured at the latest blue epoch
-    if phase_diff < 0:
-        blue_mag_val = bluefil_mags[-1]
-        blue_mag_err = bluefil_errs[-1]
-        red_phase_match_idx = redfil_phase.index(bluefil_max_phase)
-        red_mag_val = redfil_mags[red_phase_match_idx]
-        red_mag_err = redfil_errs[red_phase_match_idx]
-    # else if phase diff is positive then the redder filter has the shortest phase coverage
-    # colour will be measured at the latest red epoch
-    elif phase_diff > 0:
-        red_mag_val = redfil_mags[-1]
-        red_mag_err = redfil_errs[-1]
-        blue_phase_match_idx = bluefil_phase.index(redfil_max_phase)
-        blue_mag_val = bluefil_mags[blue_phase_match_idx]
-        blue_mag_err = bluefil_errs[blue_phase_match_idx]
-    # else both filters have the same phase coverage
+        # determine which filter has shortage phase coverage
+        # that filter will determine when the latest colour measurement if possible
+        bluefil_max_phase = max(bluefil_phase)
+        redfil_max_phase = max(redfil_phase)
+
+        phase_diff = bluefil_max_phase-redfil_max_phase
+
+        # if phase diff is negative then the bluer filter has the shortest phase coverage
+        # colour will be measured at the latest blue epoch
+        if phase_diff < 0:
+            blue_mag_val = bluefil_mags[-1]
+            blue_mag_err = bluefil_errs[-1]
+            red_phase_match_idx = redfil_phase.index(bluefil_max_phase)
+            red_mag_val = redfil_mags[red_phase_match_idx]
+            red_mag_err = redfil_errs[red_phase_match_idx]
+        # else if phase diff is positive then the redder filter has the shortest phase coverage
+        # colour will be measured at the latest red epoch
+        elif phase_diff > 0:
+            red_mag_val = redfil_mags[-1]
+            red_mag_err = redfil_errs[-1]
+            blue_phase_match_idx = bluefil_phase.index(redfil_max_phase)
+            blue_mag_val = bluefil_mags[blue_phase_match_idx]
+            blue_mag_err = bluefil_errs[blue_phase_match_idx]
+        # else both filters have the same phase coverage
+        else:
+            blue_mag_val = bluefil_mags[-1]
+            blue_mag_err = bluefil_errs[-1]
+            red_mag_val = redfil_mags[-1]
+            red_mag_err = redfil_errs[-1]
+
+        blue_minus_red_val = round(blue_mag_val - red_mag_val, 3)
+        blue_minus_red_err = round(((blue_mag_err**2) + (red_mag_err**2))**0.5, 3)
+    
     else:
-        blue_mag_val = bluefil_mags[-1]
-        blue_mag_err = bluefil_errs[-1]
-        red_mag_val = redfil_mags[-1]
-        red_mag_err = redfil_errs[-1]
-
-    blue_minus_red_val = round(blue_mag_val - red_mag_val, 3)
-    blue_minus_red_err = round(((blue_mag_err**2) + (red_mag_err**2))**0.5, 3)
+        blue_minus_red_val = 'unknown'
+        blue_minus_red_err = 'unknown'
 
     return blue_minus_red_val, blue_minus_red_err

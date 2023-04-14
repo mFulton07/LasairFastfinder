@@ -1,7 +1,8 @@
 incline_rate = +0.500
 decline_rate = +0.250
-g__r_blue    = -0.300
-g__r_red     = +0.300
+g__r_blue    = -0.275
+g__r_red     = +0.275
+lots_of_dust = 0.5000
 
 slsn_mag_lim_max = -24.000
 slsn_mag_lim_min = -21.000

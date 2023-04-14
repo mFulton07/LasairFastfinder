@@ -1,11 +1,15 @@
 import numpy as np
 import math as m
 from datetime import datetime
+import fastfinder.dustmaps.extinction as dust
 
 def modelLightCurves(objectset, templates, logger):
 
     # split the multiband lightcurves of the objects in the list of objects and templates in template datastore into singleband lightcurves
     objectset, templates = splitLightCurves(objectset, templates, logger)
+
+    # Correct each singleband lightcurve for galactic dust extinction
+    objectset = dust.dustLightCurves(objectset, logger)
 
     # for the list of objects, bin and average detections that occur on the same night in the singleband lightcurves
     objectset = binLightCurves(objectset, logger)
@@ -351,17 +355,16 @@ def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
     # and obtain the uncertainties of the coefficients themselves 
     try:
         popt, pcov = np.polyfit(xData, yData, deg, w=weights, cov=True)
-        perr = np.sqrt(np.diag(pcov))
+        # perr = np.sqrt(np.diag(pcov))
     except ValueError as err:
         logger.warning(f'Unable to obtain polynomial covariance for: {objectId} -- ' + str(err))
         popt = np.polyfit(xData, yData, deg, w=weights, cov=False)
-        perr = np.ones(len(popt)) * min(yDataErr)
 
     # define timestep to be used in the generation of the phase of the output lightcurve
     # and then produce an array of phases between zero and max value of the phase of the input lightcurve + one extra timestep
     timestep = 0.01
-    xMin = min(xData)
-    xMax = max(xData) + timestep
+    xMin = min(xData) - 0.065
+    xMax = max(xData) + 0.065 + timestep
     xModel = np.arange(xMin, xMax, timestep)
 
     # create the polynomial function from the coefficients

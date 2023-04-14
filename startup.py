@@ -8,9 +8,9 @@ import ztf.ztf_controller as zc
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Running Fastfinder: The Fast-transient lightcurve identifier tool.')
 
-    parser.add_argument('-mode', dest='fastfinderMode', choices=['STREAM','OBJECT'], help='Run either Fastfinder automatcially on an alert-stream or manually on a specific object in a telescope system. Mandatory - default: "STREAM".', default = 'OBJECT')
+    parser.add_argument('-mode', dest='fastfinderMode', choices=['STREAM','OBJECT'], help='Run either Fastfinder automatcially on an alert-stream or manually on a specific object in a telescope system. Mandatory - default: "STREAM".', default = 'STREAM')
     parser.add_argument('-system', dest='telescopeSystem', choices=['ATLAS','LSST','PAN-STARRS','ZTF'], help='Telescope system on which to run Fastfinder. Mandatory - default: "ZTF". Note that "ATLAS and "PANSTARRS" are unavailable if running Fastfinder in "AUTO" mode.', default = 'ZTF')
-    parser.add_argument('-objid', dest='objectID', help='ID of an individual object in a telescope system. Required only if running Fastfinder Manually.', default='ZTF23aadnanz')
+    parser.add_argument('-objid', dest='objectID', help='ID of an individual object in a telescope system. Required only if running Fastfinder Manually.', default = None)
     parser.add_argument('-debug', dest='debug', choices=[1,0], help='Run Fastfinder with the Debug modules turned on/off. Mandatory - default: Off', default = 0)
     args = parser.parse_args()
 

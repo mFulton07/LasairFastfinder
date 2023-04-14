@@ -13,7 +13,6 @@ def contrastFeatureThresholds(objectset, logger):
         fast_risers = []
         peak_mag_resembles = []
         fast_faders = []
-        colours = []
         for lc_filter, lc_features in object_lc_features.items():
 
             # check the individual filter features first
@@ -95,33 +94,10 @@ def contrastFeatureThresholds(objectset, logger):
                             fast_faders.append('N')
 
 
-            # next check the colours
-            if lc_filter in ['colours']:
-
-                # if the object g-r colour is more negative than the threshold then append "Blue" to the colours list
-                # else if the object g-r colour is more positive than the threshold then append "Red" to the colours list
-                # else append "Neutral" to the colours list
-                if lc_features['latest_g_minus_r_val'] != 'unknown':
-                    g__r_col = lc_features['latest_g_minus_r_val']
-                    g__r_err = lc_features['latest_g_minus_r_err']
-                    if g__r_col + g__r_err <= thold.g__r_blue:
-                        colours.append('B')
-                    elif g__r_col - g__r_err >= thold.g__r_red:
-                        colours.append('R')
-                    else:
-                        colours.append('N')
-
-
-                a=1
-
-
-        end_of_object = 1
-
         # remove duplicates from lists
         fast_risers_lst = list(dict.fromkeys(fast_risers))
         fast_faders_lst = list(dict.fromkeys(fast_faders))
         peak_mag_resembles_lst = sorted(list(dict.fromkeys(peak_mag_resembles)))
-        colours = list(dict.fromkeys(colours))
 
         # Decision tree logic to classify the transient
         if 'Y' in fast_risers_lst and 'Y' in fast_faders_lst:
@@ -145,154 +121,17 @@ def contrastFeatureThresholds(objectset, logger):
         
         if len(peak_mag_resembles_lst) > 0:
             peak_mag_resembles_str = '"' + ', '.join(peak_mag_resembles_lst) + '"'
-            object['explanation'] = object['explanation'] + f' The peak absolute magntiude lies within the {peak_mag_resembles_str} regime(s).'
+            object['explanation'] = object['explanation'] + f' The peak absolute magnitude lies within the {peak_mag_resembles_str} regime(s).'
         
-        if len(colours) > 0:
-            if 'B' in colours and 'R' not in colours:
-                object['explanation'] = object['explanation'] + f' The latest colour models indicate the transient is blue in colour.'
-            elif 'B' not in colours and 'R' in colours:
-                object['explanation'] = object['explanation'] + f' The latest colour models indicate the transient is red in colour.'
-            else:
-                object['explanation'] = object['explanation'] + f' The latest colour models indicate the transient has no obivous colour deviation.'
+        if object['lightcurve']['features']['colours']['latest_g_minus_r_val'] != 'unknown':
+            colval = round(object['lightcurve']['features']['colours']['latest_g_minus_r_val'],2)
+            colerr = round(object['lightcurve']['features']['colours']['latest_g_minus_r_err'],2)
+            object['explanation'] = object['explanation'] + f' The latest colour prediction is g-r = {colval} +/- {colerr}.'
+            
+            if  object['objectData']['visualextinction'] > thold.lots_of_dust:
+                dustval = round(object['objectData']['visualextinction'], 2)
+                object['explanation'] = object['explanation'] + f' There is considerable dust reddening (Av = {dustval}) along the line of sight to the transient.'
         
         object['classdict'] = object_lc_features
                     
     return objectset
-
-
-""""
-
-
-        # grab the appropriate features for comparing against the Fastfinder thresholds
-        if 'overall_incline_rate_val' in object_lc_features['lsst-g']:
-            model_incline_rate_g_val = object_lc_features['lsst-g']['overall_incline_rate_val']
-            model_incline_rate_g_err = object_lc_features['lsst-g']['overall_incline_rate_err']
-        else:
-            model_incline_rate_g_val = ''
-            model_incline_rate_g_err = ''
-
-        if 'overall_decline_rate_val' in object_lc_features['lsst-g']: 
-            model_decline_rate_g_val = object_lc_features['lsst-g']['overall_decline_rate_val']
-            model_decline_rate_g_err = object_lc_features['lsst-g']['overall_decline_rate_err']
-        else:
-            model_decline_rate_g_val = ''
-            model_decline_rate_g_err = ''
-
-        if 'overall_incline_rate_val' in object_lc_features['lsst-r']:
-            model_incline_rate_r_val = object_lc_features['lsst-r']['overall_incline_rate_val']
-            model_incline_rate_r_err = object_lc_features['lsst-r']['overall_incline_rate_err']
-        else:
-            model_incline_rate_r_val = ''
-            model_incline_rate_r_err = ''
-
-        if 'overall_decline_rate_val' in object_lc_features['lsst-r']: 
-            model_decline_rate_r_val = object_lc_features['lsst-r']['overall_decline_rate_val']
-            model_decline_rate_r_err = object_lc_features['lsst-r']['overall_decline_rate_err']
-        else:
-            model_decline_rate_r_val = ''
-            model_decline_rate_r_err = ''
-        
-        # compare to the Fastfinder thresholds
-        if model_incline_rate_g_val  == '':
-            fast_rise_g = ''
-        elif model_incline_rate_g_val == 'unknown':
-            fast_rise_g = 'U'  
-        else:
-            if model_incline_rate_g_val >= thold.incline_rate_g_val and model_incline_rate_g_err <= thold.incline_rate_g_err:
-                fast_rise_g = 'Y'
-            else:
-                fast_rise_g = 'N'
-
-        if model_decline_rate_g_val  == '':
-            fast_fade_g = ''
-        elif model_decline_rate_g_val == 'unknown':
-            fast_fade_g = 'U'  
-        else:
-            if model_decline_rate_g_val >= thold.decline_rate_g_val and model_decline_rate_g_err <= thold.decline_rate_g_err:
-                fast_fade_g = 'Y'
-            else:
-                fast_fade_g = 'N'
-        
-        if model_incline_rate_r_val  == '':
-            fast_rise_r = ''
-        elif model_incline_rate_r_val == 'unknown':
-            fast_rise_r = 'U'  
-        else:
-            if model_incline_rate_r_val >= thold.incline_rate_r_val and model_incline_rate_r_err <= thold.incline_rate_r_err:
-                fast_rise_r = 'Y'
-            else:
-                fast_rise_r = 'N'
-
-        if model_decline_rate_r_val  == '':
-            fast_fade_r = ''
-        elif model_decline_rate_r_val == 'unknown':
-            fast_fade_r = 'U'  
-        else:
-            if model_decline_rate_r_val >= thold.decline_rate_r_val and model_decline_rate_r_err <= thold.decline_rate_r_err:
-                fast_fade_r = 'Y'
-            else:
-                fast_fade_r = 'N'
-
-        # using the comparisons made label the object as fast or slow
-        if fast_rise_g == 'Y' and fast_fade_g == 'Y' and fast_fade_r == 'Y' and fast_fade_r == 'Y':
-            object['classification'] = 'FAST'
-            object['explanation'] = 'Fast rising and fading lightcurve in both g-band and r-band.'
-        
-        elif fast_rise_g == 'Y' and fast_rise_r == 'Y' and fast_fade_g in ['N','U'] and fast_fade_r in ['N','U']:
-            object['classification'] = 'FAST'
-            object['explanation'] = 'Fast rising lightcurve in both g-band and r-band.'
-        
-        elif fast_fade_g == 'Y' and fast_fade_r == 'Y' and fast_rise_g in ['N','U'] and fast_rise_r in ['N','U']:
-            object['classification'] = 'FAST'
-            object['explanation'] = 'Fast fading lightcurve in both g-band and r-band.'
-        
-        elif fast_rise_g == 'Y' and fast_rise_r in ['N','U'] and fast_fade_g in ['N','U'] and fast_fade_r in ['N','U']:
-            object['classification'] = 'FAST'
-            object['explanation'] = 'Fast rising lightcurve in g-band but not in r-band.'
-        
-        elif fast_rise_g in ['N','U'] and fast_rise_r == 'Y' and fast_fade_g in ['N','U'] and fast_fade_r in ['N','U']:
-            object['classification'] = 'FAST'
-            object['explanation'] = 'Fast rising lightcurve in r-band but not in g-band.'
-
-        elif fast_fade_g == 'Y' and fast_fade_r in ['N','U'] and fast_rise_g in ['N','U'] and fast_rise_r in ['N','U']:
-            object['classification'] = 'FAST'
-            object['explanation'] = 'Fast fading lightcurve in g-band but not in r-band.'
-        
-        elif fast_fade_g in ['N','U'] and fast_fade_r == 'Y' and fast_rise_g in ['N','U'] and fast_rise_r in ['N','U']:
-            object['classification'] = 'FAST'
-            object['explanation'] = 'Fast fading lightcurve in r-band but not in g-band.'
-        
-        elif fast_rise_g == 'N' and fast_fade_g == 'N' and fast_fade_r == 'N' and fast_fade_r == 'N':
-            object['classification'] = 'SLOW'
-            object['explanation'] = 'Slow rising and fading lightcurve in both g-band and r-band.'
-        
-        elif fast_rise_g == 'N' and fast_rise_r == 'N':
-            object['classification'] = 'SLOW'
-            object['explanation'] = 'Slow rising lightcurve in both g-band and r-band.'
-        
-        elif fast_fade_g == 'N' and fast_fade_g == 'N':
-            object['classification'] = 'SLOW'
-            object['explanation'] = 'Slow fading lightcurve in both g-band and r-band.'
-
-        elif fast_rise_g == 'N' and fast_fade_g == 'N':
-            object['classification'] = 'SLOW'
-            object['explanation'] = 'Slow rising and fading lightcurve in g-band.'
-        
-        elif fast_rise_r == 'N' and fast_fade_r == 'N':
-            object['classification'] = 'SLOW'
-            object['explanation'] = 'Slow rising and fading lightcurve in r-band.'
-
-        elif fast_rise_g == 'N' or fast_fade_g == 'N':
-            object['classification'] = 'SLOW'
-            object['explanation'] = 'Slow rising or fading lightcurve in g-band.'
-
-        elif fast_rise_r == 'N' or fast_fade_r == 'N':
-            object['classification'] = 'SLOW'
-            object['explanation'] = 'Slow rising or fading lightcurve in r-band.'
-        
-        elif fast_rise_g == 'U' and fast_fade_g == 'U' and fast_fade_r == 'U' and fast_fade_r == 'U':
-            object['classification'] = 'UNCLEAR'
-            object['explanation'] = 'Not enough datapoints to determine lightcurve evolution.'
-        
-        object['classdict'] = object_lc_features
-"""

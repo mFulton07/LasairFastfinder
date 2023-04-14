@@ -20,12 +20,12 @@ def LasairStreamFetcher(logger, debug):
     # the lasair client will be used for pulling all the info about the object from the database
     client = lasair.lasair_client(properties.token, endpoint=properties.endpoint)
 
-    # limit to retruning 1,000,000 alerts
-    # for debugging keep this limit lower at 25 alerts
+    # limit to retruning 150 alerts in a single iteration
+    # for debugging keep this limit lower at 15 alerts
     if debug == 1:
-        max_alert = 25
+        max_alert = 15
     else:
-        max_alert = 1000
+        max_alert = 150
     n_alert_unq = 0
     n_alert_dup = 0
     objectsets = []
