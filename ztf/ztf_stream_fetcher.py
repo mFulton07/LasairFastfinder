@@ -1,6 +1,7 @@
 import lasair
 import properties
 import json
+import time
 from datetime import datetime
 from alive_progress import alive_bar
 
@@ -20,65 +21,83 @@ def LasairStreamFetcher(logger, debug):
     # the lasair client will be used for pulling all the info about the object from the database
     client = lasair.lasair_client(properties.token, endpoint=properties.endpoint)
 
-    # limit to retruning 150 alerts in a single iteration
-    # for debugging keep this limit lower at 15 alerts
+    # limit to retruning 1000 alerts in a single iteration
+    # for debugging keep this limit lower at 10 alerts
     if debug == 1:
-        max_alert = 15
+        max_alert = 10
     else:
-        max_alert = 150
+        max_alert = 1000000
     n_alert_unq = 0
     n_alert_dup = 0
     objectsets = []
-    with alive_bar(max_alert) as bar:
-        while (n_alert_unq+n_alert_dup) < max_alert:
-            # check each alert packet in turn
-            msg = consumer.poll(timeout=30)
-            if msg is None:
-                logger.error(f'Failed to retirve the Stream:{properties.topic_in} from Lasiar Consumer on Port:{properties.kafka_port}. Connection timed out (30s).')
-                break
-            elif msg.error():
-                logger.error(str(msg.error()))
-                break
-            else:
-                # if the alert packet is good then write an "object set" to an internal list of object sets
-                jmsg = json.loads(msg.value())
-                if 'objectId' in jmsg:
-                    # check if the object inside the current alert packet has already been seen from a previous alert packet
-                    if any(jmsg['objectId'] in d['objectId'] for d in objectsets):
-                        # if the object has already been seen then skip it over
-                        n_alert_dup += 1
-                    else:
-                        # if object has not already been seen
-                        # then query the Lasair database to grab the lightcurve
-                        # and grab the physical and sherlock properties from the alert packet
-                        objset = {}
-                        objset['objectId'] = jmsg['objectId']
-                        objset['objectData'] = {"ramean":jmsg['RA_DEG'], "decmean":jmsg['DEC_DEG'], "mjdmax":jmsg['LATEST_MJD']}
-                        objset['sherlock'] = {"classification":jmsg['SHERLOCK_OBJECT_CLASSIFICATION'], "hostname":jmsg['SHERLOCK_HOST_NAME'], "hostz":jmsg['SHERLOCK_HOST_Z'], "hostphotz":jmsg['SHERLOCK_HOST_PHOT_Z'], "hostphotzerr":jmsg['SHERLOCK_HOST_PHOT_Z_ERR'], "hostdistance":jmsg['SHERLOCK_HOST_Z_DIST'], "hostdirectdistance":jmsg['SHERLOCK_HOST_DIRECT_DIST']}
-                        objset['lightcurve'] = {
-                            'raw_multibands': handleAlert(jmsg['objectId'], client, logger),
-                            'raw_singlebands' : {},
-                            'model_singlebands' : {},
-                            'features' : {}
-                        }
-                        # finally add the "object set" to the internal list
-                        objectsets.append(objset)
-                        n_alert_unq += 1
+    while (n_alert_unq+n_alert_dup) < max_alert:
+        # check each alert packet in turn
+        msg = consumer.poll(timeout=30)
+        if msg is None:
+            logger.error(f'Failed to retirve the Stream:{properties.topic_in} from Lasiar Consumer on Port:{properties.kafka_port}. Connection timed out (30s).')
+            break
+        elif msg.error():
+            logger.error(str(msg.error()))
+            break
+        else:
+            # if the alert packet is good then write an "object set" to an internal list of object sets
+            jmsg = json.loads(msg.value())
+            if 'objectId' in jmsg:
+                # check if the object inside the current alert packet has already been seen from a previous alert packet
+                if any(jmsg['objectId'] in d['objectId'] for d in objectsets):
+                    # if the object has already been seen then skip it over
+                    n_alert_dup += 1
+                else:
+                    # if object has not already been seen
+                    # grab the physical and sherlock properties from the stream filter
+                    objset = {}
+                    objset['objectId'] = jmsg['objectId']
+                    objset['objectData'] = {"ramean":jmsg['RA_DEG'], "decmean":jmsg['DEC_DEG'], "mjdmax":jmsg['LATEST_MJD']}
+                    objset['sherlock'] = {"classification":jmsg['SHERLOCK_OBJECT_CLASSIFICATION'], "hostname":jmsg['SHERLOCK_HOST_NAME'], "hostz":jmsg['SHERLOCK_HOST_Z'], "hostphotz":jmsg['SHERLOCK_HOST_PHOT_Z'], "hostphotzerr":jmsg['SHERLOCK_HOST_PHOT_Z_ERR'], "hostdistance":jmsg['SHERLOCK_HOST_Z_DIST'], "hostdirectdistance":jmsg['SHERLOCK_HOST_DIRECT_DIST']}
+                    objset['lightcurve'] = {
+                        'raw_multibands': {},
+                        #'raw_multibands': handleAlert(jmsg['objectId'], client, logger),
+                        'raw_singlebands' : {},
+                        'model_singlebands' : {},
+                        'features' : {}
+                    }
+                    # finally add the "object set" to the internal list
+                    objectsets.append(objset)
+                    n_alert_unq += 1
+
+    # make a list of all the object names in the object list
+    objectnames_lst = [obj['objectId'] for obj in objectsets]
+    objectnames_chunks = [objectnames_lst[x:x+200] for x in range(0, len(objectnames_lst), 200)]
+    # grab the lightcurves for all these objects
+    lightcurves = []
+    with alive_bar(total=len(objectnames_chunks), title="Retriving Lightcurves", theme='smooth') as bar:
+        for idx, chunk in enumerate(objectnames_chunks):
+            bar.text(f"Working on batch #{idx+1}...")
+            time.sleep(10)
+            lightcurves.extend(handleAlert(chunk, client, logger))
             bar()
+
+    # loop through the object and lightcurve lists and map the lightcurves to their repsective objects
+    for object in objectsets:
+        for lightcurve in lightcurves:
+            if object['objectId'] == lightcurve['objectId']:
+                object['lightcurve']['raw_multibands'] = lightcurve['candidates']
+                continue
 
     logger.info(f"Read {n_alert_unq} unique alerts and {n_alert_dup} duplicated alerts.")
     return objectsets, client
 
 
 # this function deals with an object ID once it is received from Lasair
-def handleAlert(objectId, client, logger):
+def handleAlert(objectIds, client, logger):
     # from the object ID, we can get all the info that Lasair has on the object in the alert packet
     try:
-        objectInfo = client.objects([objectId])[0]
-        candidateInfo = objectInfo['candidates']
+        objectInfo = client.objects(objectIds)
+        #candidateInfo = objectInfo['candidates']
     except Exception as err:
-        logger.error(f'Unable to grab ligthcurve for: {objectId} -- ' + str(err))
+        objectInfo = None
+        logger.error(f'Unable to grab ligthcurves for object list -- ' + str(err))
+        exit()
+        
     
-    if not candidateInfo:
-        return None
-    return candidateInfo
+    return objectInfo

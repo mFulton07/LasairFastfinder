@@ -50,6 +50,15 @@ def ZTFobject(objectID, logger, debug):
     else:
         logger.info("Fetch Completed!")
 
+    # run the object through the filtering process to clean the lightcurve and see if it would survive the in the Alert Stream ingest.
+    logger.info("Checking Lightcuvre Quality...")
+    ztfobject = sfi.LasairStreamFilter(ztfobject, logger)
+    if len(ztfobject) == 0:
+        logger.warning("The object was dumped! Cannot proceed with Fastfinder analysis.")
+        exit()
+    else:
+        logger.info("Check Completed!")
+
     # call the controller of the fastfinder classifier
     # pass in the object and recieve annotations back
     logger.info("Obtaining FastFinder Annotations...")

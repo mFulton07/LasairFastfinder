@@ -33,7 +33,8 @@ def fastFeatureExtractor(objectset, logger):
         else:
             dist_mod = ''
             dist_mod_err = ''
-
+        object['objectData']['m-M'] = dist_mod
+        object['objectData']['dm-M'] = dist_mod_err
 
         # list the model singleband lightcurves
         object_lc_list = object['lightcurve']['model_singlebands']
@@ -136,7 +137,8 @@ def extractGeneralRate(lightcurve, rateform):
         dm_err = ((peak_err**2) + (dayspan_err**2))**0.5
         dt = peak_phase - dayspan_phase
         dmdt = abs(round(dm/dt, 3))
-        dmdt_err = abs(round(dm_err/dt, 3))
+        dmdt_err = abs(round((dm_err / dm) * dmdt, 3))
+        
     else:
         dmdt = 'unknown'
         dmdt_err = 'unknown'

@@ -242,8 +242,8 @@ def binLightCurves(objectset,logger):
             stacked_bins = [] 
             if len(singleband_lc) > 1:
                 
-                # define the MJD binning size as 0.125 days (3 hours)
-                binesize_thold = 0.125
+                # define the MJD binning size as 0.26 days (6 hours)
+                binesize_thold = 0.26
                 binsize_limits = round(binesize_thold/2,4)
                 
                 # create a list of the dection MJDs
@@ -251,8 +251,8 @@ def binLightCurves(objectset,logger):
                 mjds_list = []
                 for record in singleband_lc:
                     mjds_list.append(round(record['mjd'],3))
-                max_mjd = max(mjds_list) - binsize_limits + binesize_thold
-                min_mjd = min(mjds_list) + binsize_limits
+                max_mjd = max(mjds_list) + binesize_thold
+                min_mjd = min(mjds_list) 
 
                 # create list of binning MJDs based on the range of detection MJDs and binsize threshold
                 binning_mjds = np.arange(min_mjd, max_mjd, binesize_thold)
@@ -349,7 +349,14 @@ def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
         weights = np.ones(len(yDataErr))
     
     # define the order of the polynomial fit using the number of epochs in the input lightcurve
-    deg = len(xData) - 1
+    if len(xData) == 2:
+        deg = 1
+    elif len(xData) <= 4:
+        deg = 2
+    elif len(xData) <= 10:
+        deg = 3
+    else:
+        deg = 4
 
     # fit an nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
     # and obtain the uncertainties of the coefficients themselves 
@@ -363,8 +370,8 @@ def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
     # define timestep to be used in the generation of the phase of the output lightcurve
     # and then produce an array of phases between zero and max value of the phase of the input lightcurve + one extra timestep
     timestep = 0.01
-    xMin = min(xData) - 0.065
-    xMax = max(xData) + 0.065 + timestep
+    xMin = min(xData) - 0.06
+    xMax = max(xData) + 0.06 + timestep
     xModel = np.arange(xMin, xMax, timestep)
 
     # create the polynomial function from the coefficients
