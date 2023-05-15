@@ -1,4 +1,4 @@
-version     = '1.0.4'
+version     = '1.0.6'
 group_id    = 'FastfinderBookmark'
 topic_in    = 'lasair_144FastfinderAlertstream'  # https://lasair-ztf.lsst.ac.uk/streams/lasair_144TransientsWithin200Mpc/
 topic_out   = 'fastfinder'
