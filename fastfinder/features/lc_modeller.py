@@ -242,36 +242,27 @@ def binLightCurves(objectset,logger):
             stacked_bins = [] 
             if len(singleband_lc) > 1:
                 
-                # define the MJD binning size as 0.26 days (6 hours)
-                binesize_thold = 0.26
-                binsize_limits = round(binesize_thold/2,4)
+                # define the MJD binning size as 0.125 days (3 hours)
+                binesize_thold = 0.125
+
+                # list out all the mjds in the lightcurve and define bin edges
+                all_mjds_lsit = [epoch['mjd'] for epoch in singleband_lc]               
+                for base_mjd in list(all_mjds_lsit):
+                    for check_mjd in list(all_mjds_lsit):
+                        if 0 < check_mjd - base_mjd < binesize_thold:
+                            all_mjds_lsit.remove(check_mjd)
                 
-                # create a list of the dection MJDs
-                # and find the maximum and minimum MJD
-                mjds_list = []
-                for record in singleband_lc:
-                    mjds_list.append(round(record['mjd'],3))
-                max_mjd = max(mjds_list) + binesize_thold
-                min_mjd = min(mjds_list) 
-
-                # create list of binning MJDs based on the range of detection MJDs and binsize threshold
-                binning_mjds = np.arange(min_mjd, max_mjd, binesize_thold)
-
                 # bin the detections keyed on the binning mjds
                 binned_detections = {}
-                for mjd in binning_mjds:
+                for mjd in all_mjds_lsit:
                     binned_mjd_dets = []
                     for detection in singleband_lc:
-                        if (mjd - binsize_limits) <= round(detection['mjd'],3) < (mjd + binsize_limits):
+                        if detection['mjd'] - mjd < 0.125:
                             binned_mjd_dets.append(detection)
                     binned_detections[mjd] = binned_mjd_dets
-    
-                # drop any empty bins
-                # empty bins can occur if the MJD gap between detections is larger than the binsize threshold
-                binned_detections_pop = {k:v for k,v in binned_detections.items() if v}
-
+                
                 # get the list of detections for each bin and flux stack them
-                for bin_mjd, bin_detections in binned_detections_pop.items():
+                for bin_mjd, bin_detections in binned_detections.items():
                     # create stacked versions of the detection dictionary
                     stacked_mjd = float(sum(key['mjd'] for key in bin_detections)) / len(bin_detections)
                     stacked_phs = float(sum(key['phase'] for key in bin_detections)) / len(bin_detections)
@@ -281,8 +272,7 @@ def binLightCurves(objectset,logger):
                     stacked_ra = float(sum(key['ra'] for key in bin_detections)) / len(bin_detections)
                     stacked_dec = float(sum(key['dec'] for key in bin_detections)) / len(bin_detections)
                     stacked_nid = float(sum(key['nid'] for key in bin_detections)) / len(bin_detections)
-                    
-                    
+
                     stacked_bin = {}
                     sum_weighted_flux = 0
                     sum_weights = 0

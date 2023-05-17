@@ -9,7 +9,7 @@ from alive_progress import alive_bar
 def LasairStreamFetcher(logger, debug):
     # bookmark the alert-stream to prevent reingesting the enitre stream everytime Fastfinder is ran
     if debug == 1:
-         # for debugging use the config below to create new bookmarks and force a reingest of the entire stream
+        # for debugging use the config below to create new bookmarks and force a reingest of the entire stream
         group_id = 'TempBookmark_' + datetime.now().strftime("%Y%m%d%H%M%S")
     else:
         # for production use the group_id in the properties file
