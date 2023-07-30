@@ -10,10 +10,11 @@ def LasairStreamFetcher(logger, debug):
     # bookmark the alert-stream to prevent reingesting the enitre stream everytime Fastfinder is ran
     if debug == 1:
         # for debugging use the config below to create new bookmarks and force a reingest of the entire stream
-        group_id = 'TempBookmark_' + datetime.now().strftime("%Y%m%d%H%M%S")
+        group_id = 'TB' + datetime.now().strftime("%Y%m%d%H%M%S")
     else:
         # for production use the group_id in the properties file
         group_id = 'FastfinderBookmark'
+        #group_id = 'TB' + datetime.now().strftime("%Y%m%d%H%M%S")
 
     # this is the kafka consumer that we can pull alerts from
     consumer = lasair.lasair_consumer(properties.kafka_port, group_id, properties.topic_in)
@@ -21,12 +22,12 @@ def LasairStreamFetcher(logger, debug):
     # the lasair client will be used for pulling all the info about the object from the database
     client = lasair.lasair_client(properties.token, endpoint=properties.endpoint)
 
-    # limit to retruning 1000 alerts in a single iteration
+    # limit to retruning 100000 alerts in a single iteration
     # for debugging keep this limit lower at 10 alerts
     if debug == 1:
         max_alert = 10
     else:
-        max_alert = 1000000
+        max_alert = 100000
     n_alert_unq = 0
     n_alert_dup = 0
     objectsets = []
@@ -77,11 +78,11 @@ def LasairStreamFetcher(logger, debug):
             lightcurves.extend(handleAlert(chunk, client, logger))
             bar()
 
-    # loop through the object and lightcurve lists and map the lightcurves to their repsective objects
+    # loop through the object and lightcurve lists and map the JD sorted lightcurves to their repsective objects
     for object in objectsets:
         for lightcurve in lightcurves:
             if object['objectId'] == lightcurve['objectId']:
-                object['lightcurve']['raw_multibands'] = lightcurve['candidates']
+                object['lightcurve']['raw_multibands'] = sorted(lightcurve['candidates'], key=lambda d: d['jd'])
                 continue
 
     logger.info(f"Read {n_alert_unq} unique alerts and {n_alert_dup} duplicated alerts.")
@@ -99,5 +100,4 @@ def handleAlert(objectIds, client, logger):
         logger.error(f'Unable to grab ligthcurves for object list -- ' + str(err))
         exit()
         
-    
     return objectInfo

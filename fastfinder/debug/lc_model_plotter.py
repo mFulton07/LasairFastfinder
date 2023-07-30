@@ -70,8 +70,8 @@ def plotModelLightCurves(mode, rawdata, modeldata, title, logger):
     handles, labels = axs.get_legend_handles_labels()
     axs.legend(handles, labels, loc="best")
 
-    axs.set_xlabel(f"Phase W.R.T. Explosion Epoch [Days]")
-    axs.set_ylabel(f"Magnitude [AB]")
+    axs.set_xlabel(f"Phase w.r.t First Detection [Days]")
+    axs.set_ylabel(f"Apparent Magnitude [AB]")
     axs.invert_yaxis()
     
     return

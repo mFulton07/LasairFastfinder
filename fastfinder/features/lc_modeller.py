@@ -11,12 +11,31 @@ def modelLightCurves(objectset, templates, logger):
     # Correct each singleband lightcurve for galactic dust extinction
     objectset = dust.dustLightCurves(objectset, logger)
 
-    # for the list of objects, bin and average detections that occur on the same night in the singleband lightcurves
+    # for the list of objects, stack detections that occur on the same night in the singleband lightcurves
+    # additional filter step to remove objects that who individual filters are made up of singletons after stacking
     objectset = binLightCurves(objectset, logger)
+    obj_name_str = ''
+    for object in reversed(objectset):
+        len_u_lc = len(object['lightcurve']['raw_singlebands']['lsst-u'])
+        len_g_lc = len(object['lightcurve']['raw_singlebands']['lsst-g'])
+        len_r_lc = len(object['lightcurve']['raw_singlebands']['lsst-r'])
+        len_i_lc = len(object['lightcurve']['raw_singlebands']['lsst-i'])
+        len_z_lc = len(object['lightcurve']['raw_singlebands']['lsst-z'])
+        len_y_lc = len(object['lightcurve']['raw_singlebands']['lsst-y'])
+        if len_u_lc < 2 and len_g_lc < 2 and len_r_lc < 2 and len_i_lc < 2 and len_z_lc < 2 and len_y_lc < 2:
+            obj_name_str += object['objectId'] +' (<2dpt-after-stack), '
+            objectset.remove(object)
+            continue
+    if len(obj_name_str) != 0:
+        logger.info(f"{obj_name_str} - flagged for additional dumping!")
+    if len(objectset) == 0:
+        logger.warning("All objects were dumped! Cannot proceed with Fastfinder analysis.")
+        exit()
 
     # templates exist already modelled
     # need to produce models for only the objects
     for object in objectset:
+        
         
         # iterate through the different singleband lightcurves
         for filter in object['lightcurve']['raw_singlebands']:
@@ -42,8 +61,8 @@ def splitLightCurves(objectset, templates, logger):
     # Deal with the objects first
     for object in objectset:
 
-        # extract the entire multiband lightcurve and sort epochs by JD in ascending order
-        object_lc = [epoch for epoch in sorted(object['lightcurve']['raw_multibands'], key=lambda d: d['jd'])]
+        # extract the entire multiband lightcurve
+        object_lc = object['lightcurve']['raw_multibands']
 
         # append a global phase value to the multiband lightcurve epochs
         # phase variable w.r.t to first detection in any filter
@@ -73,10 +92,10 @@ def splitLightCurves(objectset, templates, logger):
                 # make a list of all the detections in the single band lightcurve
                 all_dets_lst = [epoch for epoch in lc_filter if 'candid' in epoch]
 
-                # make a list of all the deep non-detections that occured after the real final detection
+                # make a list of all the deep non-detections that occured after the final real detection
                 if len(all_dets_lst) > 0:
                     final_det = all_dets_lst[-1]
-                    post_non_dets_lst = [epoch for epoch in lc_filter if 'candid' not in epoch and (epoch['jd'] > final_det['jd']+0.125) and (epoch['magpsf'] > (final_det['magpsf'] + final_det['sigmapsf']))]
+                    post_non_dets_lst = [epoch for epoch in lc_filter if 'candid' not in epoch and epoch['jd'] > final_det['jd']]
 
                     # if there are non-detections that match the criteria then use the earliest epoch
                     if len(post_non_dets_lst) > 0:
@@ -109,6 +128,45 @@ def splitLightCurves(objectset, templates, logger):
                             'since_now': post_non_det['since_now'],
                             'utc': final_det['utc'],
                             'phase': post_non_det['phase']}
+                        # add the synthetic epoch to the singleband lightcurve
+                        lc_filter.append(synth_epoch)
+                
+                # make a list of all the deep non-detections that occured within five days before the real first detection
+                if len(all_dets_lst) > 0:
+                    first_det = all_dets_lst[0]
+                    prior_non_dets_lst = post_non_dets_lst = [epoch for epoch in lc_filter if 'candid' not in epoch and epoch['jd'] < first_det['jd']]
+
+                    # if there are non-detections that match the criteria then use the latest epoch
+                    if len(prior_non_dets_lst) > 0:
+                        prior_non_det = prior_non_dets_lst[-1]
+                        
+                        # reverse engineer a synthetic 3-simga mdetection from the 3-simga upper limit of the non-detection
+                        dmag = 0.3
+                        duJy = (10**((prior_non_det['magpsf'] - 23.9) / -2.5)) / 3.03
+                        uJy  = duJy / dmag
+                        mag  = -2.5 * m.log10(uJy) + 23.9
+
+                        # generate the metadata for the synthetic detection
+                        synth_epoch = {
+                            'candid': 'synthetic',
+                            'jd': prior_non_det['jd'],
+                            'ra': final_det['ra'],
+                            'dec': final_det['dec'],
+                            'fid': prior_non_det['fid'], 
+                            'nid': final_det['nid'],
+                            'magpsf': mag,
+                            'sigmapsf': dmag, 
+                            'magnr': None,
+                            'sigmagnr': None,
+                            'magzpsci': None,
+                            'isdiffpos': final_det['isdiffpos'],
+                            'ssdistnr':None,
+                            'ssnamenr': None,
+                            'drb': None,
+                            'mjd': prior_non_det['mjd'],
+                            'since_now': prior_non_det['since_now'],
+                            'utc': final_det['utc'],
+                            'phase': prior_non_det['phase']}
                         # add the synthetic epoch to the singleband lightcurve
                         lc_filter.append(synth_epoch)
         
@@ -257,7 +315,7 @@ def binLightCurves(objectset,logger):
                 for mjd in all_mjds_lsit:
                     binned_mjd_dets = []
                     for detection in singleband_lc:
-                        if detection['mjd'] - mjd < 0.125:
+                        if 0 <= detection['mjd'] - mjd < 0.125:
                             binned_mjd_dets.append(detection)
                     binned_detections[mjd] = binned_mjd_dets
                 
@@ -354,7 +412,7 @@ def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
         popt, pcov = np.polyfit(xData, yData, deg, w=weights, cov=True)
         # perr = np.sqrt(np.diag(pcov))
     except ValueError as err:
-        logger.warning(f'Unable to obtain polynomial covariance for: {objectId} -- ' + str(err))
+        #logger.warning(f'Unable to obtain polynomial covariance for: {objectId} -- ' + str(err))
         popt = np.polyfit(xData, yData, deg, w=weights, cov=False)
 
     # define timestep to be used in the generation of the phase of the output lightcurve
@@ -370,12 +428,13 @@ def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
     yModel = poly(xModel)
 
     # prepare the confidence level of the lightcurve models
-    # equal to an alternative form of the quadratic sum of the y-axis errors
-    yDataErr_sq = [i**2 for i in yDataErr]
-    yDataErr_squm = (sum(yDataErr_sq))**0.5
-    yDataErr_squmav = yDataErr_squm / (len(yDataErr))**0.5
+    yModel_err = errorModelling(xData, xModel, yData, yDataErr, yModel, timestep)
 
-    yModel_err =  np.ones(len(yModel)) * yDataErr_squmav
+    # equal to an alternative form of the quadratic sum of the y-axis errors
+    #yDataErr_sq = [i**2 for i in yDataErr]
+    #yDataErr_squm = (sum(yDataErr_sq))**0.5
+    #yDataErr_squmav = yDataErr_squm / (len(yDataErr))**0.5
+    #yModel_err =  np.ones(len(yModel)) * yDataErr_squmav
 
     #Round the model values and change format into list.
     Xmod = xModel.round(2).tolist()
@@ -383,3 +442,33 @@ def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
     ERRmod = yModel_err.round(10).tolist()
 
     return Xmod, Ymod, ERRmod
+
+
+def errorModelling(xData, xModel, yData, yDataErr, yModel, timestep):
+
+    mag_diffs_lst = []
+    for data_idx, data_phase in enumerate(xData):
+        
+        smallest_phase_diff=1
+        for mod_idx, mod_phase in enumerate(xModel):
+
+            phase_diff = abs(data_phase-mod_phase)
+            if phase_diff < smallest_phase_diff:
+                smallest_phase_diff = phase_diff
+                match_mod_idx = mod_idx
+                match_data_idx = data_idx
+
+        mod_mag = yModel[match_mod_idx]
+        data_mag = yData[match_data_idx]
+        mod_magerr = abs(mod_mag-data_mag)
+
+        mag_diffs_lst.append(mod_magerr)
+
+    mag_diffs_lst_sq = [i**2 for i in mag_diffs_lst]
+    mag_diffs_lst_sq_sum = sum(mag_diffs_lst_sq)
+    yPolyfitErr = np.ones(len(yModel)) * (mag_diffs_lst_sq_sum / len(mag_diffs_lst))
+    yModelErr = yPolyfitErr + min(yDataErr)
+
+
+    
+    return yModelErr

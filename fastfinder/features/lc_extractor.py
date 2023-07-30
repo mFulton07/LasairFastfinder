@@ -195,17 +195,30 @@ def extractLatestColour(bluefil, redfil):
         if phase_diff < 0:
             blue_mag_val = bluefil_mags[-1]
             blue_mag_err = bluefil_errs[-1]
-            red_phase_match_idx = redfil_phase.index(bluefil_max_phase)
-            red_mag_val = redfil_mags[red_phase_match_idx]
-            red_mag_err = redfil_errs[red_phase_match_idx]
+            try:
+                red_phase_match_idx = redfil_phase.index(bluefil_max_phase)
+                red_mag_val = redfil_mags[red_phase_match_idx]
+                red_mag_err = redfil_errs[red_phase_match_idx]
+            except ValueError:
+                lowest_red_phase = redfil_phase[0]
+                if lowest_red_phase - bluefil_max_phase <= 0.125:
+                    red_mag_val = redfil_mags[0]
+                    red_mag_err = redfil_errs[0]
+
         # else if phase diff is positive then the redder filter has the shortest phase coverage
         # colour will be measured at the latest red epoch
         elif phase_diff > 0:
             red_mag_val = redfil_mags[-1]
             red_mag_err = redfil_errs[-1]
-            blue_phase_match_idx = bluefil_phase.index(redfil_max_phase)
-            blue_mag_val = bluefil_mags[blue_phase_match_idx]
-            blue_mag_err = bluefil_errs[blue_phase_match_idx]
+            try:
+                blue_phase_match_idx = bluefil_phase.index(redfil_max_phase)
+                blue_mag_val = bluefil_mags[blue_phase_match_idx]
+                blue_mag_err = bluefil_errs[blue_phase_match_idx]
+            except ValueError:
+                lowest_blue_phase = bluefil_phase[0]
+                if lowest_blue_phase - redfil_max_phase <= 0.125:
+                    blue_mag_val = bluefil_mags[0]
+                    blue_mag_err = bluefil_errs[0]
         # else both filters have the same phase coverage
         else:
             blue_mag_val = bluefil_mags[-1]

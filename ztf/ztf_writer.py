@@ -77,12 +77,12 @@ def fastAlertSlack(mode, logger, objid):
 
     if mode == 'STREAM':
         url     = 'https://hooks.slack.com/services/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'
-        payload = {"text": f"A recent Fastfinder iteration has identified {objid} object(s) with a signature of rapid evolution in their lightcurve. For more information on the annotations produced visit: https://lasair-ztf.lsst.ac.uk/filters/124/."}
+        payload = {"text": f"A recent Fastfinder iteration has identified {objid} object(s) with a signature of rapid evolution in their lightcurve. For more information on the annotations produced visit: https://lasair-ztf.lsst.ac.uk/filters/124/run/."}
         headers = {"content-type": "application/json"}
         res = requests.post(url, json.dumps(payload))
     elif mode == 'OBJECT':
         url     = 'https://hooks.slack.com/services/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'
-        payload = {"text": f"A recent Fastfinder iteration has occured for https://lasair-ztf.lsst.ac.uk/objects/{objid}/. For more information on the annotation produced visit: https://lasair-ztf.lsst.ac.uk/filters/124/."}
+        payload = {"text": f"A recent Fastfinder iteration has occured for https://lasair-ztf.lsst.ac.uk/objects/{objid}/. For more information on the annotation produced visit: https://lasair-ztf.lsst.ac.uk/filters/124/run/."}
         headers = {"content-type": "application/json"}
         res = requests.post(url, json.dumps(payload))
 

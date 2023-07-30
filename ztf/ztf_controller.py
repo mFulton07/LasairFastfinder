@@ -61,7 +61,7 @@ def ZTFobject(objectID, logger, debug):
 
     # call the controller of the fastfinder classifier
     # pass in the object and recieve annotations back
-    logger.info("Obtaining FastFinder Annotations...")
+    logger.info("Obtaining FastFinder Lightcurve Features...")
     fc.controller('OBJECT', ztfobject, logger, debug)
     logger.info("Lightcurve Features Obtained!")
 
