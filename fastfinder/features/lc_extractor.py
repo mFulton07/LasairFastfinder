@@ -44,7 +44,6 @@ def fastFeatureExtractor(objectset, logger):
                 bckup_lc_list[filter] = lst
 
         
-
         # iterate through each of the singleband lightcurves and extract lightcurve features
         for singleband, lightcurve in object_lc_list.items():
             
@@ -87,6 +86,13 @@ def fastFeatureExtractor(objectset, logger):
             except KeyError:
                 object['lightcurve']['features']['colours']['latest_g_minus_r_val'] = 'unknown'
                 object['lightcurve']['features']['colours']['latest_g_minus_r_err'] = 'unknown'
+        
+        # iterate through the TNS info for each object if it exists and extract the most useful info to stick into the features dictionary
+        if bool(object['tns']):
+            tns_dict = formatTNSinfo(object['tns'])
+            object['lightcurve']['features']['tns'] = tns_dict
+        else:
+            object['lightcurve']['features']['tns'] = {}
 
     return objectset
 
@@ -235,3 +241,27 @@ def extractLatestColour(bluefil, redfil):
 
 
     return blue_minus_red_val, blue_minus_red_err
+
+
+
+def formatTNSinfo(tnsInfo):
+
+    if 'type' in tnsInfo:
+        objtype = tnsInfo['type']
+        objz = tnsInfo['z']
+    else:
+        objtype = 'Unclassified'
+        objz = ''
+
+    tnsdict = {
+        "iauname"   : tnsInfo['tns_prefix'] + ' ' + tnsInfo['tns_name'],
+        "spectype"  : objtype,
+        "redshift"  : objz,
+        "discsource": tnsInfo['source_group'],
+        "discgroup" : tnsInfo['sender'],
+        "discname"  : tnsInfo['disc_int_name'],
+        "discdate"  : tnsInfo['disc_date'] + ' UTC',
+        "urlname"   : tnsInfo['name'],
+    }
+
+    return tnsdict

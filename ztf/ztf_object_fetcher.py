@@ -23,6 +23,7 @@ def LasairObjectFetcher(objid, logger):
         objset['objectId'] = objid
         objset['objectData'] = {"ramean":objectInfo['objectData']['ramean'], "decmean":objectInfo['objectData']['decmean'], "mjdmax":objectInfo['objectData']['jdmax'] - 2400000.5}
         objset['sherlock'] = {"classification":objectInfo['sherlock']['classification'], "hostname":objectInfo['sherlock']['catalogue_object_id'], "hostz":objectInfo['sherlock']['z'], "hostphotz":objectInfo['sherlock']['photoZ'], "hostphotzerr":objectInfo['sherlock']['photoZErr'], "hostdistance":objectInfo['sherlock']['distance'], "hostdirectdistance":objectInfo['sherlock']['direct_distance']}
+        objset['tns'] = objectInfo['TNS']
         objset['lightcurve'] = {
                             'raw_multibands': sorted(objectInfo['candidates'], key=lambda d: d['jd']),
                             'raw_singlebands' : {},

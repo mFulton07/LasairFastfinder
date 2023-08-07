@@ -23,9 +23,9 @@ def LasairStreamFetcher(logger, debug):
     client = lasair.lasair_client(properties.token, endpoint=properties.endpoint)
 
     # limit to retruning 100000 alerts in a single iteration
-    # for debugging keep this limit lower at 10 alerts
+    # for debugging keep this limit lower at 200 alerts
     if debug == 1:
-        max_alert = 10
+        max_alert = 200
     else:
         max_alert = 100000
     n_alert_unq = 0
@@ -55,6 +55,7 @@ def LasairStreamFetcher(logger, debug):
                     objset['objectId'] = jmsg['objectId']
                     objset['objectData'] = {"ramean":jmsg['RA_DEG'], "decmean":jmsg['DEC_DEG'], "mjdmax":jmsg['LATEST_MJD']}
                     objset['sherlock'] = {"classification":jmsg['SHERLOCK_OBJECT_CLASSIFICATION'], "hostname":jmsg['SHERLOCK_HOST_NAME'], "hostz":jmsg['SHERLOCK_HOST_Z'], "hostphotz":jmsg['SHERLOCK_HOST_PHOT_Z'], "hostphotzerr":jmsg['SHERLOCK_HOST_PHOT_Z_ERR'], "hostdistance":jmsg['SHERLOCK_HOST_Z_DIST'], "hostdirectdistance":jmsg['SHERLOCK_HOST_DIRECT_DIST']}
+                    objset['tns'] = {}
                     objset['lightcurve'] = {
                         'raw_multibands': {},
                         #'raw_multibands': handleAlert(jmsg['objectId'], client, logger),
@@ -69,20 +70,23 @@ def LasairStreamFetcher(logger, debug):
     # make a list of all the object names in the object list
     objectnames_lst = [obj['objectId'] for obj in objectsets]
     objectnames_chunks = [objectnames_lst[x:x+200] for x in range(0, len(objectnames_lst), 200)]
-    # grab the lightcurves for all these objects
-    lightcurves = []
-    with alive_bar(total=len(objectnames_chunks), title="Retriving Lightcurves", theme='smooth') as bar:
+    
+    # grab the lightcurves and TNS information from the Lasair database for all these objects
+    dbInfo = []
+    with alive_bar(total=len(objectnames_chunks), title="Retriving Database Object Data", theme='smooth') as bar:
         for idx, chunk in enumerate(objectnames_chunks):
             bar.text(f"Working on batch #{idx+1}...")
             time.sleep(10)
-            lightcurves.extend(handleAlert(chunk, client, logger))
+            dbInfo.extend(handleAlert(chunk, client, logger))
             bar()
 
-    # loop through the object and lightcurve lists and map the JD sorted lightcurves to their repsective objects
+    # loop through the objects in the full objectset and Database return
+    # and map the TNS infomration and JD sorted lightcurves to their repsective objects
     for object in objectsets:
-        for lightcurve in lightcurves:
-            if object['objectId'] == lightcurve['objectId']:
-                object['lightcurve']['raw_multibands'] = sorted(lightcurve['candidates'], key=lambda d: d['jd'])
+        for dbRecord in dbInfo:
+            if object['objectId'] == dbRecord['objectId']:
+                object['tns'] = dbRecord['TNS']
+                object['lightcurve']['raw_multibands'] = sorted(dbRecord['candidates'], key=lambda d: d['jd'])
                 continue
 
     logger.info(f"Read {n_alert_unq} unique alerts and {n_alert_dup} duplicated alerts.")
