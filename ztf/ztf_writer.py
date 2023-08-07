@@ -101,7 +101,7 @@ def fastAlertSlack(mode, logger, objectset):
             tnsurl  = f'<https://www.wis-tns.org/object/{urlname}|{iauname}>'
         else:
             tnsurl  = 'Unregistered'
-        message = f"A Lasair-Fastfinder iteration has been forced for the ZTF object:\n<https://lasair-ztf.lsst.ac.uk/objects/{objectname}/|{objectname}> ({tnsurl}) -- {explanation}\nFor more information on the annotation produced find it <https://lasair-ztf.lsst.ac.uk/filters/124/run/|here>."
+        message = f"A Lasair-Fastfinder iteration has been forced for the ZTF object:\n• <https://lasair-ztf.lsst.ac.uk/objects/{objectname}/|{objectname}> ({tnsurl}) -- {explanation}\nFor more information on the annotation produced find it <https://lasair-ztf.lsst.ac.uk/filters/124/run/|here>."
     
     payload = {"text": message}
     res = requests.post(properties.slackbot_url, json.dumps(payload))
