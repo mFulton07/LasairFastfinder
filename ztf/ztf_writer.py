@@ -78,7 +78,7 @@ def fastAlertSlack(mode, logger, objectset):
     
     if mode == 'STREAM':
         
-        message = f'A recent Lasair-Fastfinder iteration has identified {len(objectset)} ZTF object(s) with a signature of rapid evolution in their lightcurve. Links to their webpages are listed below. For more information on all annotations produced during this iteration click <https://lasair-ztf.lsst.ac.uk/filters/124/run/|here>. For a list of all annotations produced in the last five days click <https://lasair-ztf.lsst.ac.uk/filters/916/run/|here>.\n\n'
+        message = f'A recent Lasair-Fastfinder iteration has identified {len(objectset)} ZTF object(s) within the last 24 hours with a signature of rapid evolution in their lightcurve. Links to their webpages are listed below. For more information on all annotations produced during this iteration click <https://lasair-ztf.lsst.ac.uk/filters/124/run/|here>. For a list of all annotations produced in the last five days click <https://lasair-ztf.lsst.ac.uk/filters/916/run/|here>.\n\n'
         for object_rec in objectset:
             
             objectname  = object_rec['objectId']
