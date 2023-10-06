@@ -2,6 +2,9 @@ import properties
 import requests
 import json
 import properties
+import time
+from slack_sdk import WebClient
+client = WebClient(properties.slackbot_token)
 
 ################################################
 # finally write back the object annotations to Lasair
@@ -26,7 +29,7 @@ def LasairStreamWriter(alertsream, LClient, logger, debug):
             # write the object ID to a string to be used in logging
             # if the annotation writeup was successful check if the object annotated was classified as "Fast"
             objects_annotated_csv = objects_annotated_csv + "'" + object['objectId'] + "', "
-            if object['classification'] == 'FAST':
+            if 'FAST' in object['classification']:
                 fast_objectset.append(object)
 
         except Exception as err:
@@ -73,12 +76,15 @@ def LasairObjectWriter(objectset, LClient, logger, debug):
     return
 
 
+
 def fastAlertSlack(mode, logger, objectset):
 
-    
+    plotUrls = ''
+
     if mode == 'STREAM':
         
-        message = f'A recent Lasair-Fastfinder iteration has identified {len(objectset)} ZTF object(s) within the last 24 hours with a signature of rapid evolution in their lightcurve. Links to their webpages are listed below. For more information on all annotations produced during this iteration click <https://lasair-ztf.lsst.ac.uk/filters/124/run/|here>. For a list of all annotations produced in the last five days click <https://lasair-ztf.lsst.ac.uk/filters/916/run/|here>.\n\n'
+        message = f'A recent iteration has identified {len(objectset)} ZTF object(s) within the last 24 hours with a signature of rapid evolution. Links to their webpages are listed below. For more information on all annotations produced during this iteration visit Lasair <https://lasair-ztf.lsst.ac.uk/filters/124/run/|here>. For a list of all annotations produced in the last 5 days visit Lasair <https://lasair-ztf.lsst.ac.uk/filters/916/run/|here>. Note that objects whose features are implied from the fitted models have been labelled accordingly in their classifications.\n\n'
+             
         for object_rec in objectset:
             
             objectname  = object_rec['objectId']
@@ -90,9 +96,20 @@ def fastAlertSlack(mode, logger, objectset):
             else:
                 tnsurl  = 'Unregistered'
             message += f'• <https://lasair-ztf.lsst.ac.uk/objects/{objectname}/|{objectname}> ({tnsurl}) -- {explanation}\n'
+
+            upload_text_file = client.files_upload_v2(
+                        title=f"Lightcurves:",
+                        file=f"fastfinder/outputs/{objectname}.png",
+                        initial_comment="Here are the plots:",
+            )
+            plotUrls = plotUrls + ' ' + upload_text_file["file"]["permalink"]
+    
+    
     
     elif mode == 'OBJECT':
         
+        message = f"A recent iteration has been performed for a singluar ZTF object. See below. For more information on the annotation produced visit Lasair <https://lasair-ztf.lsst.ac.uk/filters/124/run/|here>.\n\n"
+    
         objectname = objectset['objectId']
         explanation = objectset['explanation']
         if bool(objectset['lightcurve']['features']['tns']):
@@ -101,13 +118,42 @@ def fastAlertSlack(mode, logger, objectset):
             tnsurl  = f'<https://www.wis-tns.org/object/{urlname}|{iauname}>'
         else:
             tnsurl  = 'Unregistered'
-        message = f"A Lasair-Fastfinder iteration has been forced for the ZTF object:\n• <https://lasair-ztf.lsst.ac.uk/objects/{objectname}/|{objectname}> ({tnsurl}) -- {explanation}\nFor more information on the annotation produced find it <https://lasair-ztf.lsst.ac.uk/filters/124/run/|here>."
+        message += f'• <https://lasair-ztf.lsst.ac.uk/objects/{objectname}/|{objectname}> ({tnsurl}) -- {explanation}\n'
+
+        upload_text_file = client.files_upload_v2(
+                        title=f"Lightcurves:",
+                        file=f"fastfinder/outputs/{objectname}.png",
+                        initial_comment="Here are the plots:",
+        )
+        plotUrls = plotUrls + ' ' + upload_text_file["file"]["permalink"]
+        
     
     payload = {"text": message}
     res = requests.post(properties.slackbot_url, json.dumps(payload))
-    if res.status_code == 200:
-        logger.info(f'INFO - Slack notification successfully sent with response "{res.text}".')
+    # pausing so Slack will post a notification before sending another one
+    time.sleep(3)
+    
+    
+    response = client.chat_postMessage(
+        text=f"Measured Vs. Modelled Lightcurves: {plotUrls}",
+        channel='alerts',
+        blocks=[
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": "Measured Vs. Modelled Lightcurves:"
+                }
+            }
+        ]
+    )
+    txt = 'ok: ' + str(response['ok'])
+    time.sleep(3)
+    
+    
+    if res.status_code == 200 and response.status_code == 200:
+        logger.info(f'INFO - Slack notification successfully sent with responses:  Text--"{res.text}"; Images--"{txt}".')
     else:
-        logger.info(f'ERROR - Slack notification unsuccessfully sent with response "{res.text}".')
+        logger.info(f'ERROR - Slack notification unsuccessfully sent with responses:  Text--"{res.text}"; Images--"{txt}".')
 
     return

@@ -10,11 +10,11 @@ def LasairStreamFetcher(logger, debug):
     # bookmark the alert-stream to prevent reingesting the enitre stream everytime Fastfinder is ran
     if debug == 1:
         # for debugging use the config below to create new bookmarks and force a reingest of the entire stream
-        group_id = 'TB' + datetime.now().strftime("%Y%m%d%H%M%S")
+        group_id = datetime.now().strftime("%Y%m%d%H%M%S")
     else:
         # for production use the group_id in the properties file
         group_id = 'FastfinderBookmark'
-        #group_id = 'TB' + datetime.now().strftime("%Y%m%d%H%M%S")
+        group_id = datetime.now().strftime("%Y%m%d%H%M%S")
 
     # this is the kafka consumer that we can pull alerts from
     consumer = lasair.lasair_consumer(properties.kafka_port, group_id, properties.topic_in)
@@ -22,12 +22,12 @@ def LasairStreamFetcher(logger, debug):
     # the lasair client will be used for pulling all the info about the object from the database
     client = lasair.lasair_client(properties.token, endpoint=properties.endpoint)
 
-    # limit to retruning 100000 alerts in a single iteration
-    # for debugging keep this limit lower at 200 alerts
+    # limit to retruning 1000000 alerts in a single iteration
+    # for debugging keep this limit lower at 400 alerts
     if debug == 1:
-        max_alert = 200
+        max_alert = 400
     else:
-        max_alert = 100000
+        max_alert = 1000000
     n_alert_unq = 0
     n_alert_dup = 0
     objectsets = []
@@ -73,7 +73,7 @@ def LasairStreamFetcher(logger, debug):
     
     # grab the lightcurves and TNS information from the Lasair database for all these objects
     dbInfo = []
-    with alive_bar(total=len(objectnames_chunks), title="Retriving Database Object Data", theme='smooth') as bar:
+    with alive_bar(total=len(objectnames_chunks), title="Retriving Object Data From Database:", theme='smooth') as bar:
         for idx, chunk in enumerate(objectnames_chunks):
             bar.text(f"Working on batch #{idx+1}...")
             time.sleep(10)
@@ -89,7 +89,7 @@ def LasairStreamFetcher(logger, debug):
                 object['lightcurve']['raw_multibands'] = sorted(dbRecord['candidates'], key=lambda d: d['jd'])
                 continue
 
-    logger.info(f"Read {n_alert_unq} unique alerts and {n_alert_dup} duplicated alerts.")
+    logger.info(f"Read alerts for {n_alert_unq} unique objects and {n_alert_dup} non-unique objects.")
     return objectsets, client
 
 

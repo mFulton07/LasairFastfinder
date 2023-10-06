@@ -1,19 +1,22 @@
 import numpy as np
 import math as m
-from datetime import datetime
 import fastfinder.dustmaps.extinction as dust
+from astropy.time import Time
+from sklearn.metrics import r2_score
+from scipy.optimize import minimize
+
 
 def modelLightCurves(objectset, templates, logger):
 
     # split the multiband lightcurves of the objects in the list of objects and templates in template datastore into singleband lightcurves
     objectset, templates = splitLightCurves(objectset, templates, logger)
 
-    # Correct each singleband lightcurve for galactic dust extinction
-    objectset = dust.dustLightCurves(objectset, logger)
+    # convert the non-detections into pseudo detections to be used in model fitting later
+    objectset = fudgeLightCurves(objectset, logger)
 
     # for the list of objects, stack detections that occur on the same night in the singleband lightcurves
     # additional filter step to remove objects that who individual filters are made up of singletons after stacking
-    objectset = binLightCurves(objectset, logger)
+    objectset = stackLightCurves(objectset, logger)
     obj_name_str = ''
     for object in reversed(objectset):
         len_u_lc = len(object['lightcurve']['raw_singlebands']['lsst-u'])
@@ -31,11 +34,16 @@ def modelLightCurves(objectset, templates, logger):
     if len(objectset) == 0:
         logger.warning("All objects were dumped! Cannot proceed with Fastfinder analysis.")
         exit()
+    
+    # Correct each singleband lightcurve for galactic dust extinction
+    objectset = dust.dustLightCurves(objectset, logger)
 
-    # templates exist already modelled
-    # need to produce models for only the objects
+    # next preoduce polynomial fitted models to the singleband lightcurves
+    # templates exist already modelled so need to produce models for only the ingested objects
     for object in objectset:
-        
+
+        # default implied fit to "N"
+        object['objectData']['isimplied'] = 'N'
         
         # iterate through the different singleband lightcurves
         for filter in object['lightcurve']['raw_singlebands']:
@@ -49,8 +57,13 @@ def modelLightCurves(objectset, templates, logger):
             # if there is more than one epoch in the filter then create a lightcure model for the filter
             # should always be the case as raw singleband lightcurves are not created for filters with only one epoch
             if len(xData) > 1:
-                xModel, yModel, yModelErr = polyCurveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
+
+                xModel, yModel, yModelErr, is_implied = curveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
                 object['lightcurve']['model_singlebands'][filter] = [xModel,yModel,yModelErr]
+            
+                # check if any of the fits are implied
+                if is_implied:
+                    object['objectData']['isimplied'] = 'Y'
 
     return objectset, templates
 
@@ -68,9 +81,10 @@ def splitLightCurves(objectset, templates, logger):
         # phase variable w.r.t to first detection in any filter
         first_det = [epoch for epoch in object_lc if 'candid' in epoch][0]
         for epoch in object_lc:
-            epoch['phase'] = round(epoch['jd'] - first_det['jd'], 5)
+            epoch['phase'] = round(epoch['jd'] - first_det['jd'], 3)
         
         # separate the multiband lightcurve into its singleband lighcures
+        # note: need to update this for LSST once LSST data is available
         object_lc_u = []
         object_lc_g = []
         object_lc_r = []
@@ -83,93 +97,6 @@ def splitLightCurves(objectset, templates, logger):
             elif epoch['fid'] == 2:
                 object_lc_r.append(epoch)
 
-        # loop through each singleband lightcurve and append a synthetic final detection if applicable
-        # synthetic final detection is based on the non-detection that occurs right after the real final detection
-        for lc_filter in [object_lc_u, object_lc_g, object_lc_r, object_lc_i, object_lc_z, object_lc_y]:
-
-            if len(lc_filter) > 0:
-                
-                # make a list of all the detections in the single band lightcurve
-                all_dets_lst = [epoch for epoch in lc_filter if 'candid' in epoch]
-
-                # make a list of all the deep non-detections that occured after the final real detection
-                if len(all_dets_lst) > 0:
-                    final_det = all_dets_lst[-1]
-                    post_non_dets_lst = [epoch for epoch in lc_filter if 'candid' not in epoch and epoch['jd'] > final_det['jd']]
-
-                    # if there are non-detections that match the criteria then use the earliest epoch
-                    if len(post_non_dets_lst) > 0:
-                        post_non_det = post_non_dets_lst[0]
-                        
-                        # reverse engineer a synthetic 3-simga mdetection from the 3-simga upper limit of the non-detection
-                        dmag = 0.3
-                        duJy = (10**((post_non_det['magpsf'] - 23.9) / -2.5)) / 3.03
-                        uJy  = duJy / dmag
-                        mag  = -2.5 * m.log10(uJy) + 23.9
-
-                        # generate the metadata for the synthetic detection
-                        synth_epoch = {
-                            'candid': 'synthetic',
-                            'jd': post_non_det['jd'],
-                            'ra': final_det['ra'],
-                            'dec': final_det['dec'],
-                            'fid': post_non_det['fid'], 
-                            'nid': final_det['nid'],
-                            'magpsf': mag,
-                            'sigmapsf': dmag, 
-                            'magnr': None,
-                            'sigmagnr': None,
-                            'magzpsci': None,
-                            'isdiffpos': final_det['isdiffpos'],
-                            'ssdistnr':None,
-                            'ssnamenr': None,
-                            'drb': None,
-                            'mjd': post_non_det['mjd'],
-                            'since_now': post_non_det['since_now'],
-                            'utc': final_det['utc'],
-                            'phase': post_non_det['phase']}
-                        # add the synthetic epoch to the singleband lightcurve
-                        lc_filter.append(synth_epoch)
-                
-                # make a list of all the deep non-detections that occured within five days before the real first detection
-                if len(all_dets_lst) > 0:
-                    first_det = all_dets_lst[0]
-                    prior_non_dets_lst = post_non_dets_lst = [epoch for epoch in lc_filter if 'candid' not in epoch and epoch['jd'] < first_det['jd']]
-
-                    # if there are non-detections that match the criteria then use the latest epoch
-                    if len(prior_non_dets_lst) > 0:
-                        prior_non_det = prior_non_dets_lst[-1]
-                        
-                        # reverse engineer a synthetic 3-simga mdetection from the 3-simga upper limit of the non-detection
-                        dmag = 0.3
-                        duJy = (10**((prior_non_det['magpsf'] - 23.9) / -2.5)) / 3.03
-                        uJy  = duJy / dmag
-                        mag  = -2.5 * m.log10(uJy) + 23.9
-
-                        # generate the metadata for the synthetic detection
-                        synth_epoch = {
-                            'candid': 'synthetic',
-                            'jd': prior_non_det['jd'],
-                            'ra': final_det['ra'],
-                            'dec': final_det['dec'],
-                            'fid': prior_non_det['fid'], 
-                            'nid': final_det['nid'],
-                            'magpsf': mag,
-                            'sigmapsf': dmag, 
-                            'magnr': None,
-                            'sigmagnr': None,
-                            'magzpsci': None,
-                            'isdiffpos': final_det['isdiffpos'],
-                            'ssdistnr':None,
-                            'ssnamenr': None,
-                            'drb': None,
-                            'mjd': prior_non_det['mjd'],
-                            'since_now': prior_non_det['since_now'],
-                            'utc': final_det['utc'],
-                            'phase': prior_non_det['phase']}
-                        # add the synthetic epoch to the singleband lightcurve
-                        lc_filter.append(synth_epoch)
-        
         # finally add the separated singleband lightcurves to the lightcurve directory of the object
         object['lightcurve']['raw_singlebands']['lsst-u'] = object_lc_u
         object['lightcurve']['features']['lsst-u'] = {}
@@ -183,7 +110,6 @@ def splitLightCurves(objectset, templates, logger):
         object['lightcurve']['features']['lsst-z'] = {}
         object['lightcurve']['raw_singlebands']['lsst-y'] = object_lc_y
         object['lightcurve']['features']['lsst-y'] = {}
-
 
 
     # Deal with templates in the template datastore next
@@ -285,7 +211,61 @@ def splitLightCurves(objectset, templates, logger):
 
 
 
-def binLightCurves(objectset,logger):
+
+def fudgeLightCurves(objectset, logger):
+
+    # loop through each singleband lightcurve and turn the non detections into pseudo detections
+    for object in objectset:
+
+        # iterate through the different filter singleband lightcurves
+        for filter in object['lightcurve']['raw_singlebands']:
+
+            # grab the single band lightcurve for the filter in iteration
+            singleband_lc = object['lightcurve']['raw_singlebands'][filter]
+
+            if len(singleband_lc) > 0:
+                alt_epochs = []
+                for epoch in singleband_lc:
+                    # generate the metadata for the pseudo detection
+                    # round the MJD to 3 d.p. for stacking and modelling later
+                    if 'candid' not in epoch:
+                        synth_epoch = {
+                            'candid': 'nondet',
+                            'jd': epoch['jd'],
+                            'ra': round(object['objectData']['ramean'],7),
+                            'dec': round(object['objectData']['decmean'],7),
+                            'fid': epoch['fid'], 
+                            'nid': None,
+                            'magpsf': epoch['magpsf'],
+                            'sigmapsf': np.nan,
+                            'magnr': None,
+                            'sigmagnr': None,
+                            'magzpsci': None,
+                            'isdiffpos': 't',
+                            'ssdistnr': None,
+                            'ssnamenr': None,
+                            'drb': None,
+                            'mjd': round(epoch['mjd'],3),
+                            'since_now': epoch['since_now'],
+                            'utc': Time(epoch['jd'], format='jd').to_value('iso'),
+                            'phase': epoch['phase']
+                            }
+                        epoch = synth_epoch
+                    else:
+                        epoch['candid'] = 'det'
+                        epoch['mjd'] = round(epoch['mjd'],3)
+                    alt_epochs.append(epoch)
+                object['lightcurve']['raw_singlebands'][filter] = alt_epochs
+
+    return objectset
+
+
+
+
+def stackLightCurves(objectset, logger):
+
+    # define the MJD binning size as 0.125 days (3 hours)
+    binesize_thold = 0.125
 
     # iterate through each object in the dataset
     for object in objectset:
@@ -294,15 +274,12 @@ def binLightCurves(objectset,logger):
         for filter in object['lightcurve']['raw_singlebands']:
 
             # grab the single band lightcurve for the filter in iteration
-            singleband_lc = [epoch for epoch in object['lightcurve']['raw_singlebands'][filter] if 'candid' in epoch]
+            singleband_lc = object['lightcurve']['raw_singlebands'][filter]
 
             # if there is more than one epoch in the lightcurve perform the binning sequence
             stacked_bins = [] 
             if len(singleband_lc) > 1:
                 
-                # define the MJD binning size as 0.125 days (3 hours)
-                binesize_thold = 0.125
-
                 # list out all the mjds in the lightcurve and define bin edges
                 all_mjds_lsit = [epoch['mjd'] for epoch in singleband_lc]               
                 for base_mjd in list(all_mjds_lsit):
@@ -321,57 +298,102 @@ def binLightCurves(objectset,logger):
                 
                 # get the list of detections for each bin and flux stack them
                 for bin_mjd, bin_detections in binned_detections.items():
-                    # create stacked versions of the detection dictionary
-                    stacked_mjd = float(sum(key['mjd'] for key in bin_detections)) / len(bin_detections)
-                    stacked_phs = float(sum(key['phase'] for key in bin_detections)) / len(bin_detections)
-                    stacked_snc = float(sum(key['since_now'] for key in bin_detections)) / len(bin_detections)
-                    stacked_fid = float(sum(key['fid'] for key in bin_detections)) / len(bin_detections)
-                    stacked_jd = float(sum(key['jd'] for key in bin_detections)) / len(bin_detections)
-                    stacked_ra = float(sum(key['ra'] for key in bin_detections)) / len(bin_detections)
-                    stacked_dec = float(sum(key['dec'] for key in bin_detections)) / len(bin_detections)
-                    stacked_nid = float(sum(key['nid'] for key in bin_detections)) / len(bin_detections)
 
-                    stacked_bin = {}
-                    sum_weighted_flux = 0
-                    sum_weights = 0
-                    for det in bin_detections:
-                        # turn magnitudes into microjansky flux for stacking
-                        uJy = 10**((det['magpsf'] - 23.9) / -2.5)
-                        duJy = uJy * det['sigmapsf']
-                        # find the sum of the weighted flux and sum of the weights in the bin
-                        weight = 1.0 / (duJy**2)
-                        weighted_flux = uJy * weight
-                        sum_weighted_flux += weighted_flux
-                        sum_weights += weight
-                    # find the weighted mean flux
-                    mean_flux = sum_weighted_flux / sum_weights
-                    # find the the error on the weighted mean flux
-                    mean_dlux = (1.0 / sum_weights)**0.5
-                    # turn stacked flux back into magnitudes
-                    mean_mag = -2.5 * m.log10(mean_flux) + 23.9
-                    mean_dmag = mean_dlux/mean_flux
+                    nondets_cnt = len([epoch for epoch in bin_detections if epoch['candid']=='nondet'])
+                    dets_cnt = len([epoch for epoch in bin_detections if epoch['candid']=='det'])
 
-                    # create a candidate dictonary for the stacked magnitude
+                    # if bin is made up of only non-detections take the deepest non-detection for the bin stack
+                    if nondets_cnt > 0 and dets_cnt == 0:
+
+                        deepNonDet = max(bin_detections, key=lambda x:x['magpsf'])
+                        
+                        stack_candid      = 'stacknondet'
+                        stacked_jd        = deepNonDet['jd']
+                        stacked_ra        = deepNonDet['ra']
+                        stacked_dec       = deepNonDet['dec']
+                        stacked_fid       = deepNonDet['fid']
+                        stacked_nid       = None
+                        stacked_magpsf    = deepNonDet['magpsf']
+                        stacked_sigmapsf  = deepNonDet['sigmapsf']
+                        stacked_magnr     = None
+                        stacked_sigmagnr  = None
+                        stacked_magzpsci  = None
+                        stacked_isdiffpos = 't'
+                        stacked_ssdistnr  = None
+                        stacked_ssnamenr  = None
+                        stacked_drb       = None
+                        stacked_mjd       = deepNonDet['mjd']
+                        stacked_since_now = deepNonDet['since_now']
+                        stacked_utc       = deepNonDet['utc']
+                        stacked_phase     = deepNonDet['phase']
+                    
+                    # else if bin contains any detection, then take average of those detections for the bin stack
+                    elif dets_cnt > 0:
+
+                        bin_detections_dets = [epoch for epoch in bin_detections if epoch['candid']]
+
+                        stacked_bin = {}
+                        sum_weighted_flux = 0
+                        sum_weights = 0
+                        for det in bin_detections_dets:
+                            # turn magnitudes into microjansky flux for stacking
+                            uJy = 10**((det['magpsf'] - 23.9) / -2.5)
+                            duJy = uJy * det['sigmapsf']
+                            # find the sum of the weighted flux and sum of the weights in the bin
+                            weight = 1.0 / (duJy**2)
+                            weighted_flux = uJy * weight
+                            sum_weighted_flux += weighted_flux
+                            sum_weights += weight
+                        # find the weighted mean flux
+                        mean_flux = sum_weighted_flux / sum_weights
+                        # find the the error on the weighted mean flux
+                        mean_dlux = (1.0 / sum_weights)**0.5
+                        # turn stacked flux back into magnitudes
+                        mean_mag = -2.5 * m.log10(mean_flux) + 23.9
+                        mean_dmag = mean_dlux/mean_flux
+
+                        stack_candid      = 'stackdet'
+                        stacked_jd        = float(sum(key['jd'] for key in bin_detections_dets)) / len(bin_detections_dets)
+                        stacked_ra        = round(float(sum(key['ra'] for key in bin_detections_dets)) / len(bin_detections_dets),7)
+                        stacked_dec       = round(float(sum(key['dec'] for key in bin_detections_dets)) / len(bin_detections_dets),7)
+                        stacked_fid       =   int(sum(key['fid'] for key in bin_detections_dets) / len(bin_detections_dets))
+                        stacked_nid       = None
+                        stacked_magpsf    = mean_mag
+                        stacked_sigmapsf  = mean_dmag
+                        stacked_magnr     = None
+                        stacked_sigmagnr  = None
+                        stacked_magzpsci  = None
+                        stacked_isdiffpos = 't'
+                        stacked_ssdistnr  = None
+                        stacked_ssnamenr  = None
+                        stacked_drb       = None
+                        stacked_mjd       = round(float(sum(key['mjd'] for key in bin_detections_dets)) / len(bin_detections_dets),3)
+                        stacked_since_now = float(sum(key['since_now'] for key in bin_detections_dets)) / len(bin_detections_dets)
+                        stacked_utc       = Time(stacked_jd, format='jd').to_value('iso')
+                        stacked_phase     = round(float(sum(key['phase'] for key in bin_detections_dets)) / len(bin_detections_dets),3)
+
+        
+                    # create a candidate dictonary for the stacked detection
                     stacked_bin = {
-                        'candid': 'stacked',
-                        'jd':stacked_jd,
+                        'candid': stack_candid,
+                        'jd': stacked_jd,
                         'ra': stacked_ra,
                         'dec': stacked_dec,
-                        'fid':stacked_fid,
-                        'nid':stacked_nid,
-                        'magpsf':mean_mag,
-                        'sigmapsf':mean_dmag,
-                        'magnr': None,
-                        'sigmagnr': None,
-                        'magzpsci': None,
-                        'isdiffpos':'t',
-                        'ssdistnr':None,
-                        'ssnamenr': None,
-                        'drb': None,
-                        'mjd':stacked_mjd,
-                        'since_now':stacked_snc,
-                        'utc':datetime.now(),
-                        'phase':stacked_phs
+                        'fid': stacked_fid,
+                        'nid': stacked_nid,
+                        'magpsf': stacked_magpsf,
+                        'sigmapsf': stacked_sigmapsf,
+                        'magnr': stacked_magnr,
+                        'sigmagnr': stacked_sigmagnr,
+                        'magzpsci': stacked_magzpsci,
+                        'isdiffpos': stacked_isdiffpos,
+                        'ssdistnr': stacked_ssdistnr,
+                        'ssnamenr': stacked_ssnamenr,
+                        'drb': stacked_drb,
+                        'mjd': stacked_mjd,
+                        'since_now': stacked_since_now,
+                        'utc': stacked_utc,
+                        'phase': stacked_phase
                     }
                     stacked_bins.append(stacked_bin)
 
@@ -386,89 +408,303 @@ def binLightCurves(objectset,logger):
 
 
 
-def polyCurveFitting(xData, yData, yDataErr, logger, objectId):
+def curveFitting(xData, yData, yDataErr, logger, objectId):
+
+    # if the light curve consists of only three epochs check if the peak lies in the middle of the time range
+    # if not then mark the peak as skewed and skip polynomial fitting as an inflated peak will form
+    t_min = min(xData)
+    t_max = max(xData)
+    t_range = t_max - t_min
     
-    # define weights of the fitting points as the inverse of the error in the input lightcurve magnitudes
-    # but if the errors are all zero in value, standardise weights to 1.0
-    if max(yDataErr) > 0.0:
-        yDataErrSq = np.square(yDataErr)
-        weights = np.reciprocal(yDataErrSq)
+    if len(xData) == 3:
+        peak_idx = yData.index(min(yData))
+        if peak_idx == 1:
+            peak_time = xData[peak_idx]
+            t_lower = t_min + 1 * (t_range / 3)
+            t_upper = t_max - 1 * (t_range / 3)
+            if t_lower < peak_time < t_upper:
+                skewed_peak = False
+            else:
+                skewed_peak = True
+        else:
+            skewed_peak = False
     else:
-        weights = np.ones(len(yDataErr))
+        skewed_peak = False
     
-    # define the order of the polynomial fit using the number of epochs in the input lightcurve
-    if len(xData) == 2:
-        deg = 1
-    elif len(xData) <= 4:
-        deg = 2
-    elif len(xData) <= 10:
-        deg = 3
-    else:
-        deg = 4
-
-    # fit an nth degree polynomial to the input lightcurve and obtain the coefficients of the fit
-    # and obtain the uncertainties of the coefficients themselves 
-    try:
-        popt, pcov = np.polyfit(xData, yData, deg, w=weights, cov=True)
-        # perr = np.sqrt(np.diag(pcov))
-    except ValueError as err:
-        #logger.warning(f'Unable to obtain polynomial covariance for: {objectId} -- ' + str(err))
-        popt = np.polyfit(xData, yData, deg, w=weights, cov=False)
-
-    # define timestep to be used in the generation of the phase of the output lightcurve
-    # and then produce an array of phases between zero and max value of the phase of the input lightcurve + one extra timestep
-    timestep = 0.01
-    xMin = min(xData) - 0.06
-    xMax = max(xData) + 0.06 + timestep
-    xModel = np.arange(xMin, xMax, timestep)
-
-    # create the polynomial function from the coefficients
-    # and obtain the output lightcurve magnitudes based on polynomial function and input phases
-    poly = np.poly1d(popt)
-    yModel = poly(xModel)
-
-    # prepare the confidence level of the lightcurve models
-    yModel_err = errorModelling(xData, xModel, yData, yDataErr, yModel, timestep)
-
-    # equal to an alternative form of the quadratic sum of the y-axis errors
-    #yDataErr_sq = [i**2 for i in yDataErr]
-    #yDataErr_squm = (sum(yDataErr_sq))**0.5
-    #yDataErr_squmav = yDataErr_squm / (len(yDataErr))**0.5
-    #yModel_err =  np.ones(len(yModel)) * yDataErr_squmav
-
-    #Round the model values and change format into list.
-    Xmod = xModel.round(2).tolist()
-    Ymod = yModel.round(10).tolist()
-    ERRmod = yModel_err.round(10).tolist()
-
-    return Xmod, Ymod, ERRmod
-
-
-def errorModelling(xData, xModel, yData, yDataErr, yModel, timestep):
-
-    mag_diffs_lst = []
-    for data_idx, data_phase in enumerate(xData):
+    # if there are more than two datapoints to model
+    # and if the datpoints aren't skewed attempt lightcurve modelling
+    R2score_thold = 0.95
+    if len(xData) > 2 and not skewed_peak:   
         
-        smallest_phase_diff=1
-        for mod_idx, mod_phase in enumerate(xModel):
-
-            phase_diff = abs(data_phase-mod_phase)
-            if phase_diff < smallest_phase_diff:
-                smallest_phase_diff = phase_diff
-                match_mod_idx = mod_idx
-                match_data_idx = data_idx
-
-        mod_mag = yModel[match_mod_idx]
-        data_mag = yData[match_data_idx]
-        mod_magerr = abs(mod_mag-data_mag)
-
-        mag_diffs_lst.append(mod_magerr)
-
-    mag_diffs_lst_sq = [i**2 for i in mag_diffs_lst]
-    mag_diffs_lst_sq_sum = sum(mag_diffs_lst_sq)
-    yPolyfitErr = np.ones(len(yModel)) * (mag_diffs_lst_sq_sum / len(mag_diffs_lst))
-    yModelErr = yPolyfitErr + min(yDataErr)
-
-
+        # check if the data has non detections
+        nondets = [val for val in yDataErr if np.isnan(val)]
+        # attempt a polynomial fit to the data
+        if len(nondets) > 0:
+            R2score, popt = polyFitNonDets(xData, yData, yDataErr, R2score_thold)
+        else:
+            R2score, popt = polyFitDets(xData, yData, yDataErr, R2score_thold)
+        
+        # check if the polynomial fits are accurate enough
+        if R2score >= R2score_thold:
+            poly = np.poly1d(popt)
+            tfine = np.arange(t_min,t_max+0.001,0.001)
+            Xmod = [round(x,3) for x in tfine]
+            Ymod = list(poly(Xmod))
+            Ymoderr = errorModellingDists(tfine, xData, yData, yDataErr, popt)
+        else:    
+            Xmod, Ymod, Ymoderr = connectTheDots(xData, yData, yDataErr)
+        
+    # else if too few datapoints or the datapoints are skewed 
+    # connect the datpoints via straight lines instead
+    else:    
+        Xmod, Ymod, Ymoderr = connectTheDots(xData, yData, yDataErr)
     
-    return yModelErr
+    
+    # check if the measured peak lies within range of the modelled peak
+    meas_peak_val = min(yData)
+    meas_peak_idx = yData.index(meas_peak_val)
+    meas_peak_err = yDataErr[meas_peak_idx]
+    meas_peak_phs = xData[meas_peak_idx]
+
+    modl_peak_val = min(Ymod)
+    modl_peak_idx = Ymod.index(modl_peak_val)
+    modl_peak_phs = Xmod[modl_peak_idx]
+
+    if (meas_peak_phs - 2*0.125 <= modl_peak_phs <= meas_peak_phs + 2*0.125) and (meas_peak_val - meas_peak_err <= modl_peak_val <= meas_peak_val + meas_peak_err):
+        feats_implied = False
+    else:
+        feats_implied = True
+
+
+
+    return Xmod, Ymod, Ymoderr, feats_implied
+
+
+
+
+def polyFitNonDets(xData, yData, yDataErr, R2score_thold):
+
+    # determine the maximum polynomial degree that can be fitted
+    # based on the number of detections and the cadence of detections
+    deg = 1
+    cadence_list = []
+    for idx, val in enumerate(xData):
+        if idx + 1 < len(xData):
+            cadence_list.append(xData[idx+1] - xData[idx])
+    max_gap = max(cadence_list)
+    min_gap = min(cadence_list)
+
+    if max_gap / min_gap <= 2.0:
+        deg_thold = len(xData) - 1
+    else:
+        deg_thold = int(round(len(xData)**0.5,0))
+    if deg_thold > 5:
+        deg_thold = 5
+
+    # assign a starting value to the error on the non detections
+    # the accuracy of the non-detection cannot be better than the accuracy of the most accurate detection
+    # and the accuracy of the non-detection cannot be worse than a 3-sigma detection
+    min_err = min([val for val in yDataErr if ~np.isnan(val)])
+    upplim_err = min_err
+    upplim_thold = 0.35
+    # find the polynomial that best represents the observed data
+    # using a combination of polyfit, chi^2 and R^2 scores
+    r2score = 0.0
+    r2score_dict = {}
+    while r2score <= R2score_thold and deg <= deg_thold:
+
+        # manually perform a chi^2 check on the polynomial fit
+        def chi2fit(coeffs):
+            poly = np.poly1d(coeffs)
+            chi2 = 0
+            for i in range(len(xData)):
+                if ~np.isnan(yDataErr[i]):
+                    chi2 += (yData[i] - poly(xData[i]))**2 / yDataErr[i]**2
+                else:
+                    if poly(xData[i]) > yData[i]:
+                        pass
+                    else:
+                        chi2 += (yData[i] - poly(xData[i]))**2 / upplim_err**2
+            return chi2
+        
+        # define starting values on the polynomial coefficients to begin optimization
+        # length of x0 = to number of coefficients for polyfit = degree + 1
+        c0 = np.ones(deg+1)*10
+        # optimize the polynomial fit based on current upper limit errors
+        popts = minimize(chi2fit, c0)
+        
+        # calculate weights for the data after penalizing the upper limits
+        yDataErrAllDps = [upplim_err if np.isnan(x) else x for x in yDataErr]
+        weights = [1/(err) for err in yDataErrAllDps]
+
+        # calculate the R^2 score of the polynomial fit to the weighted lightcurve with optimized coefficients
+        r2score = r2_score(yData, np.polyval(popts.x, xData), sample_weight=weights)
+        r2score_dict[r2score] = popts.x
+
+        # if a good fit was not obtained with current polynomial order and the upper limit penalizer threshold has been reached
+        # increase degree of polynomial order and try again
+        # until max polynomial order is reached as determined by while loop
+        upplim_err += 0.01
+        if upplim_err > upplim_thold:
+            upplim_err = min_err
+            deg += 1
+    
+    # define final polynomial model after optimization
+    # based on which set of coefficients got the best R2 score
+    max_R2score = max(r2score_dict.keys())
+    popt = r2score_dict[max_R2score]
+
+    return max_R2score, popt
+
+
+
+def polyFitNonDetsoldy(xData, yData, yDataErr, R2score_thold):
+
+    # determine the maximum polynomial degree that can be fitted
+    # based on the number of detections and the cadence of detections
+    deg = 1
+    cadence_list = []
+    for idx, val in enumerate(xData):
+        if idx + 1 < len(xData):
+            cadence_list.append(xData[idx+1] - xData[idx])
+    max_gap = max(cadence_list)
+    min_gap = min(cadence_list)
+
+    if max_gap / min_gap <= 2.0:
+        deg_thold = len(xData) - 1
+    else:
+        deg_thold = int(round(len(xData)**0.5,0))
+    if deg_thold > 5:
+        deg_thold = 5
+
+    # make a list of the indexes for the non detections
+    nondets_idxs = [idx for idx, val in enumerate(yDataErr) if np.isnan(val)]
+    
+    upplim_err = min([val for val in yDataErr if ~np.isnan(val)]) # the weight of the non-detection cannot be better than the highest weighted detection
+    upplim_adjuster = 0.0
+    upplim_thold = 100.0
+    r2score = 0.0
+    r2score_dict = {}
+    # optimize the polynomial curve fit
+    while r2score <= R2score_thold and upplim_adjuster <= upplim_thold:
+
+        # adjust the upper limits
+        yDataAdjust = [y for y in yData]
+        for idx in nondets_idxs:
+            yDataAdjust[idx] = yDataAdjust[idx] + upplim_err + upplim_adjuster
+        
+        # calculate weights for the detections and adjusted upper limits
+        yDataErrAllDps = [upplim_err + upplim_adjuster if np.isnan(x) else x for x in yDataErr]
+        weights = [1/(err) for err in yDataErrAllDps]
+
+        # fit an optimized nth degree polynomial to the non detection adjusted lightcurve and obtain the coefficients of the fit
+        popts, pcov = np.polyfit(xData, yDataAdjust, deg, w=weights, cov='unscaled')
+
+        # calculate the R^2 score of the polynomial fit to the adjusted lightcurve with optimized coefficients
+        r2score = r2_score(yDataAdjust, np.polyval(popts, xData), sample_weight=weights)
+        r2score_dict[r2score] = popts
+
+        # if a good fit was not obtained with current polynomial order and the upper limit adjuster threshold has been reached
+        # increase degree of polynomial order if increasible and try again
+        # until max polynomial order is reached
+        upplim_adjuster += 0.1
+        if upplim_adjuster > upplim_thold and deg < deg_thold:
+            upplim_adjuster = 0.0
+            deg += 1
+    
+    # define final polynomial model after optimization
+    # based on which set of coefficients got the best R2 score
+    max_R2score = max(r2score_dict.keys())
+    popt = r2score_dict[max_R2score]
+
+    return max_R2score, popt
+
+
+
+def polyFitDets(xData, yData, yDataErr, R2score_thold):
+
+    # determine the maximum polynomial degree that can be fitted
+    # based on the number of detections and the cadence of detections
+    deg = 1
+    cadence_list = []
+    for idx, val in enumerate(xData):
+        if idx + 1 < len(xData):
+            cadence_list.append(xData[idx+1] - xData[idx])
+    max_gap = max(cadence_list)
+    min_gap = min(cadence_list)
+
+    if max_gap / min_gap <= 2.0:
+        deg_thold = len(xData) - 1
+    else:
+        deg_thold = int(round(len(xData)**0.5,0))
+    if deg_thold > 5:
+        deg_thold = 5
+
+    r2score = 0.0
+    r2score_dict = {}
+    # optimize the polynomial curve fit
+    while r2score <= R2score_thold and deg <= deg_thold:
+
+        # calculate weights for the detections 
+        weights = [1/(err) for err in yDataErr]
+
+        # fit an optimized nth degree polynomial to the non lightcurve and obtain the coefficients of the fit
+        popts, pcov = np.polyfit(xData, yData, deg, w=weights, cov='unscaled')
+
+        # calculate the R^2 score of the polynomial fit with optimized coefficients
+        r2score = r2_score(yData, np.polyval(popts, xData), sample_weight=weights)
+        r2score_dict[r2score] = popts
+
+        # if a good fit was not obtained with current polynomial order
+        # increase degree of polynomial order and try again
+        # until max polynomial order is reached
+        deg += 1
+    
+    # define final polynomial model after optimization
+    # based on which set of coefficients got the best R2 score
+    max_R2score = max(r2score_dict.keys())
+    popt = r2score_dict[max_R2score]
+
+    return max_R2score, popt
+
+
+
+def connectTheDots(xData, yData, yDataErr):
+
+    Xmod = []
+    Ymod = []
+    i = 0
+    while i+1 < len(xData):
+        time = [xData[i], xData[i+1]]
+        mag  = [yData[i], yData[i+1]]
+        tfine = np.arange(xData[i],xData[i+1],0.001)
+        fit_coefficients = np.polyfit(time,mag,1)
+        fit_line = fit_coefficients[0]*tfine + fit_coefficients[1]
+        Xmod.extend(tfine)
+        Ymod.extend(fit_line)
+        i+=1
+    Xmod.append(xData[-1])
+    Ymod.append(yData[-1])
+
+    yDataErr_adj = [err for err in yDataErr if not np.isnan(err)]
+    yDataErr_avr = sum(yDataErr_adj) / len(yDataErr_adj)
+
+    Ymoderr = list(np.ones(len(Ymod)) * yDataErr_avr)
+
+    return Xmod, Ymod, Ymoderr
+
+
+
+def errorModellingDists(tfine, xData, yData, yDataErr, popt):
+    poly = np.poly1d(popt)
+    yDataErr_len = len([err for err in yDataErr if not np.isnan(err)])
+
+    y__y_pred_dists = []
+    for i in range(len(xData)):
+        if ~np.isnan(yDataErr[i]):
+            dist = (yData[i]-poly(xData[i]) + yDataErr[i])**2
+            y__y_pred_dists.append(dist)
+    
+    YmodErr = (sum(y__y_pred_dists)**0.5) / yDataErr_len
+
+    return list(np.ones(len(tfine))*YmodErr)

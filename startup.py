@@ -35,6 +35,6 @@ logger.info(f"Fastfinder started using config: {args}")
 # Determine which functions to run based on user input
 
 if args.fastfinderMode == 'STREAM' and args.telescopeSystem == 'ZTF':
-    zc.ZTFstream(logger, args.debug)
+    zc.ZTFstream(logger, int(args.debug))
 elif args.fastfinderMode == 'OBJECT' and args.telescopeSystem == 'ZTF':
-    zc.ZTFobject(args.objectID, logger, args.debug)
+    zc.ZTFobject(args.objectID, logger, int(args.debug))

@@ -9,15 +9,15 @@ import dustmaps.sfd
 
 def dustLightCurves(objectset, logger):
 
-    # check if DustMaps has already been downloaded
+    # check if SFD DustMaps have already been downloaded
     current_path = os.path.dirname(os.path.abspath(__file__))
-    maps_exist = os.path.exists(current_path+"/SkyMaps/")
+    maps_exist = os.path.exists(current_path+"/SkyMaps/sfd/")
     if not maps_exist:
         logger.info(f"Downloading SFD 1998 Dustmap. This is a one time download that occurs on a fresh install of Fastfinder.")
         dustmaps.sfd.fetch()
         logger.info(f"Download complete!")
     
-    # setting the extraction query for the SFD Dustmap
+    # setting the extraction query for the SFD Dustmaps
     config["data_dir"] = "{pathToScript}/SkyMaps/".format(pathToScript = current_path)
     extinction_sky_map = dustmaps.sfd.SFDQuery()
 

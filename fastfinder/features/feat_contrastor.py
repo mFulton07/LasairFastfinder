@@ -15,6 +15,7 @@ def contrastFeatureThresholds(objectset, logger):
         fast_faders = []
         peak_mags_maglsit = []
         peak_mags_errlsit = []
+        major_Bodies = []
         for lc_filter, lc_features in object_lc_features.items():
 
             # check the individual filter features first
@@ -81,7 +82,24 @@ def contrastFeatureThresholds(objectset, logger):
                         else:
                             fast_faders.append('N')
 
+            # check if the object lies within any of the major bodies
+            elif lc_filter == 'in-major-body':
+                for Bodyname, flag in lc_features.items():
+                    if flag == 'Y':
+                        major_Bodies.append(Bodyname)
+            
+        # Add major bodies to classification description
+        if len(major_Bodies) > 0:
+            major_Bodies_str = '' + ', '.join(major_Bodies) + ''
+            if 'Plane' in major_Bodies_str:
+                filler_word = "the "
+            else:
+                filler_word = ""
+            object['explanation'] = f"The object lies within {filler_word}{major_Bodies_str}. "
+        else:
+            object['explanation'] = ""
 
+        
         # remove duplicates from lists
         fast_risers_lst = list(dict.fromkeys(fast_risers))
         fast_faders_lst = list(dict.fromkeys(fast_faders))
@@ -90,19 +108,19 @@ def contrastFeatureThresholds(objectset, logger):
         # Decision tree logic to classify the transient
         if 'F' in fast_risers_lst and 'F' in fast_faders_lst:
             object['classification'] = 'FAST'
-            object['explanation'] = "The lightcurve is fast rising and fast fading in one or more filters."
+            object['explanation'] = object['explanation'] + "The lightcurve is fast rising and fast fading in one or more filters."
         elif 'F' in fast_risers_lst:
             object['classification'] = 'FAST'
-            object['explanation'] = "The lightcurve is fast rising in one or more filters."
+            object['explanation'] = object['explanation'] + "The lightcurve is fast rising in one or more filters."
         elif 'F' in fast_faders_lst:
             object['classification'] = 'FAST'
-            object['explanation'] = "The lightcurve is fast fading in one or more filters."
+            object['explanation'] = object['explanation'] + "The lightcurve is fast fading in one or more filters."
         elif 'N' in fast_risers_lst or 'N' in fast_faders_lst:
             object['classification'] = 'SN'
-            object['explanation'] = "The lightcurve evolution resembles that of a supernova."
+            object['explanation'] = object['explanation'] + "The lightcurve evolution resembles that of a supernova."
         else:
             object['classification'] = 'SLOW'
-            object['explanation'] = "The lightcurve has no significant evolution."
+            object['explanation'] = object['explanation'] + "The lightcurve has no significant evolution."
         
         if len(peak_mag_resembles_lst) > 0:
             # calculate an average peak absolute magnitude
@@ -113,7 +131,19 @@ def contrastFeatureThresholds(objectset, logger):
             
             peak_mag_resembles_str = '"' + ', '.join(peak_mag_resembles_lst) + '"'
             object['explanation'] = object['explanation'] + f' The predicted range in peak absolute magnitude (M = {avr_peak_magval} +/- {avr_peak_magerr}) lies within the {peak_mag_resembles_str} regime(s).'
+
+        # if the polynomial fit implies features that are not directly measured from the data
+        if object['objectData']['isimplied'] == 'Y' and  object['classification'] == 'FAST' and len(peak_mag_resembles_lst) > 0:
+            object['classification'] =  object['classification'] + ' (I)'
+            object['explanation'] = object['explanation'] + ' The fast nature and peak brightness have been implied from the fitted models.'
+        elif object['objectData']['isimplied'] == 'Y' and  object['classification'] == 'FAST':
+            object['classification'] =  object['classification'] + ' (I)'
+            object['explanation'] = object['explanation'] + ' The fast nature has been implied from the fitted models.'
+        elif object['objectData']['isimplied'] == 'Y' and  object['classification'] == 'SN':
+            object['classification'] =  object['classification'] + ' (I)'
+            object['explanation'] = object['explanation'] + ' The supernova-like nature has been implied from the fitted models.'
         
+        # if a colour feature is available add to the description
         if object['lightcurve']['features']['colours']['latest_g_minus_r_val'] != 'unknown':
             colval = round(object['lightcurve']['features']['colours']['latest_g_minus_r_val'],2)
             colerr = round(object['lightcurve']['features']['colours']['latest_g_minus_r_err'],2)

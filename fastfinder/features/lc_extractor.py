@@ -1,6 +1,18 @@
+import os
 import numpy as np
+from mocpy import MOC, WCS
+from astropy import units as u
+from astropy.coordinates import Angle, SkyCoord
+
 
 def fastFeatureExtractor(objectset, logger):
+
+    # load in the list of MOC files
+    moc_files = [files for files in os.listdir('fastfinder/MOCs') if os.path.isfile(os.path.join('fastfinder/MOCs', files) ) ]
+    MOCs = {}
+    for filename in moc_files:
+        moc_filebody = filename.replace('.fits','')
+        MOCs[moc_filebody] = MOC.load(f'fastfinder/MOCs/'+filename, 'fits')
     
     # extract features from the objects in the list of objects
     for object in objectset:
@@ -10,10 +22,11 @@ def fastFeatureExtractor(objectset, logger):
         Ho = 70.0       # Hubble constant in Km/s/Mpc
         Hoerr = 3.0    # Hubble constant uncertainty
 
+        normz = object['sherlock']['hostz']
         diridst = object['sherlock']['hostdirectdistance']
-        dirdisterr = 0.1
+        dirdisterr = (5/100) * diridst # 5% of the direct distance
         reddist = object['sherlock']['hostdistance']
-        reddisterr = 0.01
+        reddisterr = (5/100) * reddist # 5% of the redshift distance
         photz = object['sherlock']['hostphotz']
         photzerr = object['sherlock']['hostphotzerr']
 
@@ -30,8 +43,14 @@ def fastFeatureExtractor(objectset, logger):
             dist_mod = 5*np.log10(photdist*1E6) - 5
             dist_mod_err = np.log(10)*(photdisterr/photdist)
         else:
+            normz = ''
+            photz = ''
+            photzerr = ''
             dist_mod = ''
             dist_mod_err = ''
+        object['objectData']['z'] = normz
+        object['objectData']['photoZ'] = photz
+        object['objectData']['dphotoZ'] = photzerr
         object['objectData']['m-M'] = dist_mod
         object['objectData']['dm-M'] = dist_mod_err
 
@@ -42,8 +61,7 @@ def fastFeatureExtractor(objectset, logger):
         for filter, lst in raw_lc_list.items():
             if len(lst) > 0:
                 bckup_lc_list[filter] = lst
-
-        
+  
         # iterate through each of the singleband lightcurves and extract lightcurve features
         for singleband, lightcurve in object_lc_list.items():
             
@@ -93,6 +111,9 @@ def fastFeatureExtractor(objectset, logger):
             object['lightcurve']['features']['tns'] = tns_dict
         else:
             object['lightcurve']['features']['tns'] = {}
+
+        # check if the object is associated with the glactic plane or other major extragalactic bodies and stick into the features dictionary
+        object['lightcurve']['features']['in-major-body'] = coincidesMajorMody(object['objectData'], MOCs)
 
     return objectset
 
@@ -248,9 +269,11 @@ def formatTNSinfo(tnsInfo):
 
     if 'type' in tnsInfo:
         objtype = tnsInfo['type']
-        objz = tnsInfo['z']
     else:
         objtype = 'Unclassified'
+    if 'z' in tnsInfo:
+        objz = tnsInfo['z']
+    else:
         objz = ''
 
     tnsdict = {
@@ -265,3 +288,29 @@ def formatTNSinfo(tnsInfo):
     }
 
     return tnsdict
+
+
+
+def coincidesMajorMody(objectData, MOCs):
+
+    in_major_body_dict={}
+    # check if the object is inside the galactic plane and flag it
+    c_icrs = SkyCoord(ra=objectData['ramean'], dec=objectData['decmean'], unit="deg", frame='icrs')
+    if -12.5 < c_icrs.galactic.b.value < +12.5:
+        in_major_body_dict['Galactic Plane'] = 'Y'
+    else:
+        in_major_body_dict['Galactic Plane'] = 'N'
+    
+    # next check if object is inside any of the major extragalactic bodies
+    for MOCname, MOCarea in MOCs.items():
+
+        lon = Angle(np.array([objectData['ramean']]), unit=u.deg)
+        lat = Angle(np.array([objectData['decmean']]), unit=u.deg)
+        inarea = MOCarea.contains_lonlat(lon=lon, lat=lat)[0]
+
+        if inarea == True:
+            in_major_body_dict[MOCname] = 'Y'
+        else:
+            in_major_body_dict[MOCname] = 'N'
+
+    return in_major_body_dict

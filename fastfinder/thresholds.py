@@ -1,11 +1,11 @@
-significance = 2.02
-incline_rate = +0.750
-decline_rate = +0.250
-g__r_blue    = -0.275
-g__r_red     = +0.275
-lots_of_dust = 0.5000
+significance  = +3.030
+incline_rate  = +0.750
+incline_thold = +0.375
+decline_rate  = +0.250
+decline_thold = +0.125
+lots_of_dust  = +0.500
 
-slsn_mag_lim_max = -24.000
+slsn_mag_lim_max = -50.000
 slsn_mag_lim_min = -20.500
 sn_mag_lim_max   = -20.500
 sn_mag_lim_min   = -16.500
