@@ -129,7 +129,7 @@ def contrastFeatureThresholds(objectset, logger):
             brightest_mag_err = peak_mags_errlsit[brightest_mag_idx]
 
             peak_mag_resembles_str = '"' + ', '.join(peak_mag_resembles_lst) + '"'
-            object['explanation'] = object['explanation'] + f' The predicted range in peak absolute magnitude (M = {brightest_mag_val} +/- {brightest_mag_err}) lies within the {peak_mag_resembles_str} regime(s).'
+            object['explanation'] = object['explanation'] + f' The predicted range in peak absolute magnitude (M = {round(brightest_mag_val,2)} +/- {round(brightest_mag_err,2)}) lies within the {peak_mag_resembles_str} regime(s).'
 
         # if the polynomial fit implies features that are not directly measured from the data
         if object['objectData']['isimplied'] == 'Y' and  object['classification'] == 'FAST' and len(peak_mag_resembles_lst) > 0:
