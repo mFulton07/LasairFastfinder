@@ -123,14 +123,13 @@ def contrastFeatureThresholds(objectset, logger):
             object['explanation'] = object['explanation'] + "The lightcurve has no significant evolution."
         
         if len(peak_mag_resembles_lst) > 0:
-            # calculate an average peak absolute magnitude
-            max_peak_mag = min(list(np.subtract(np.array(peak_mags_maglsit), np.array(peak_mags_errlsit)))) 
-            min_peak_mag = max(list(np.add(np.array(peak_mags_maglsit), np.array(peak_mags_errlsit))))
-            avr_peak_magval = round(((max_peak_mag + min_peak_mag) / 2), 2)
-            avr_peak_magerr = round(((min_peak_mag - max_peak_mag) / 2), 2)
-            
+            # identify the brightest peak mag
+            brightest_mag_val = min(peak_mags_maglsit)
+            brightest_mag_idx = peak_mags_maglsit.index(brightest_mag_val)
+            brightest_mag_err = peak_mags_errlsit[brightest_mag_idx]
+
             peak_mag_resembles_str = '"' + ', '.join(peak_mag_resembles_lst) + '"'
-            object['explanation'] = object['explanation'] + f' The predicted range in peak absolute magnitude (M = {avr_peak_magval} +/- {avr_peak_magerr}) lies within the {peak_mag_resembles_str} regime(s).'
+            object['explanation'] = object['explanation'] + f' The predicted range in peak absolute magnitude (M = {brightest_mag_val} +/- {brightest_mag_err}) lies within the {peak_mag_resembles_str} regime(s).'
 
         # if the polynomial fit implies features that are not directly measured from the data
         if object['objectData']['isimplied'] == 'Y' and  object['classification'] == 'FAST' and len(peak_mag_resembles_lst) > 0:

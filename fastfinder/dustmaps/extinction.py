@@ -18,7 +18,7 @@ def dustLightCurves(objectset, logger):
         logger.info(f"Download complete!")
     
     # setting the extraction query for the SFD Dustmaps
-    config["data_dir"] = "{pathToScript}/SkyMaps/".format(pathToScript = current_path)
+    config["data_dir"] = f"{current_path}/SkyMaps/"
     extinction_sky_map = dustmaps.sfd.SFDQuery()
 
     # iterate through each object in the dataset

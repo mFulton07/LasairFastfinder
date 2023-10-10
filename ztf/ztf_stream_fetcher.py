@@ -14,7 +14,7 @@ def LasairStreamFetcher(logger, debug):
     else:
         # for production use the group_id in the properties file
         group_id = 'FastfinderBookmark'
-        group_id = datetime.now().strftime("%Y%m%d%H%M%S")
+        #group_id = datetime.now().strftime("%Y%m%d%H%M%S")
 
     # this is the kafka consumer that we can pull alerts from
     consumer = lasair.lasair_consumer(properties.kafka_port, group_id, properties.topic_in)

@@ -8,15 +8,12 @@ plt.rcParams['figure.figsize']=11.7,7.3
 plt.rcParams['figure.autolayout']=True
 plt.rcParams['mathtext.fontset']='dejavuserif' 
 
+# plot the raw and modelled lightcurve data for the objects classified as FAST or if Fastfinder is ran in OBJECT mode
 def setupModelLightCurves(mode, objectset, logger):
 
-    # Deal with objects in the list of objects first
     for object in objectset:
-
-        if mode == 'OBJECT' or 'FAST' in object['classification'] or 'SN' in object['classification'] or 'SLOW' in object['classification']:
-
+        if mode == 'OBJECT' or 'FAST' in object['classification']:
             plotModelLightCurves(object['objectId'], object['lightcurve']['raw_singlebands'], object['lightcurve']['model_singlebands'], object['classdict'], object['lightcurve']['features']['tns'], object['objectData'], logger)
-
     return
 
 
@@ -49,6 +46,7 @@ def plotModelLightCurves(objectId, rawdata, modeldata, classdict, tnsdata, objda
 
     
     fig = plt.figure()
+    fig.set_tight_layout(False)
     ax1 = fig.add_axes([0.08, 0.15, 0.68, 0.80])
     legend_elements = []
 
@@ -133,13 +131,13 @@ def plotModelLightCurves(objectId, rawdata, modeldata, classdict, tnsdata, objda
     ax1.invert_yaxis()
 
     props = dict(boxstyle='round', facecolor='gray', alpha=0.67)
-    ax1.text    (0.05, 0.05, f'IAU Name: {iauname}  ---  Spectral Type: {spectyp}  ---  z: {redshift}  ---  m-M: {distmod}  ---  Features Implied: {implied}', transform=plt.gcf().transFigure, fontsize=14, verticalalignment='top', bbox=props)
+    ax1.text    (0.05, 0.05, f'IAU Name: {iauname}  ---  Spectral Type: {spectyp}  ---  Host z: {redshift}  ---  Host m-M: {distmod}  ---  Features Implied: {implied}', transform=plt.gcf().transFigure, fontsize=14, verticalalignment='top', bbox=props)
 
     plt.subplots_adjust(right=0.75)
     plt.subplots_adjust(bottom=0.17)
     
     plt.savefig(f"fastfinder/outputs/{objectId}.png", dpi=fig.dpi)
-    plt.show()
+    #plt.show()
     plt.close()
 
     return
