@@ -56,11 +56,6 @@ def fastFeatureExtractor(objectset, logger):
 
         # list the model singleband lightcurves
         object_lc_list = object['lightcurve']['model_singlebands']
-        raw_lc_list = object['lightcurve']['raw_singlebands']
-        bckup_lc_list = {}
-        for filter, lst in raw_lc_list.items():
-            if len(lst) > 0:
-                bckup_lc_list[filter] = lst
   
         # iterate through each of the singleband lightcurves and extract lightcurve features
         for singleband, lightcurve in object_lc_list.items():
@@ -82,28 +77,22 @@ def fastFeatureExtractor(objectset, logger):
                 object['lightcurve']['features'][singleband]['overall_decline_rate_val'] = decline_rate
                 object['lightcurve']['features'][singleband]['overall_decline_rate_err'] = decline_rate_err
         
-        # iterate through multiple singleband lightcurves for the purpose of extracting colours
+        # use both the raw and modelled lightcurves to extract colours
         object['lightcurve']['features']['colours'] = {}
-        try:
-            if object_lc_list['lsst-g'] and object_lc_list['lsst-r']:
-                g__r_val, g__r_err = extractLatestColour(object_lc_list['lsst-g'], object_lc_list['lsst-r'])
-                object['lightcurve']['features']['colours']['latest_g_minus_r_val'] = g__r_val
-                object['lightcurve']['features']['colours']['latest_g_minus_r_err'] = g__r_err
-        except KeyError:
-            try:
-                length_raw_g_band = len(bckup_lc_list['lsst-g'])
-                length_raw_r_band = len(bckup_lc_list['lsst-r'])
-                if length_raw_g_band == 1 and length_raw_r_band > 1:
-                    g__r_val, g__r_err = extractLatestColour(bckup_lc_list['lsst-g'], object_lc_list['lsst-r'])
-                    object['lightcurve']['features']['colours']['latest_g_minus_r_val'] = g__r_val
-                    object['lightcurve']['features']['colours']['latest_g_minus_r_err'] = g__r_err
-                elif length_raw_g_band > 1 and length_raw_r_band == 1:
-                    g__r_val, g__r_err = extractLatestColour(object_lc_list['lsst-g'], bckup_lc_list['lsst-r'])
-                    object['lightcurve']['features']['colours']['latest_g_minus_r_val'] = g__r_val
-                    object['lightcurve']['features']['colours']['latest_g_minus_r_err'] = g__r_err
-            except KeyError:
-                object['lightcurve']['features']['colours']['latest_g_minus_r_val'] = 'unknown'
-                object['lightcurve']['features']['colours']['latest_g_minus_r_err'] = 'unknown'
+        
+        # first attempt g-r colour
+        if 'lsst-g' in object['lightcurve']['model_singlebands']:
+            g_model_lc = object['lightcurve']['model_singlebands']['lsst-g']
+        else:
+            g_model_lc = []
+        if 'lsst-r' in object['lightcurve']['model_singlebands']:
+            r_model_lc = object['lightcurve']['model_singlebands']['lsst-r']
+        else:
+            r_model_lc = []
+        # function expects blue filter first (raw then model) then red filter (raw then model)
+        g__r_val, g__r_err = extractLatestColour(object['lightcurve']['raw_singlebands']['lsst-g'], g_model_lc, object['lightcurve']['raw_singlebands']['lsst-r'], r_model_lc)
+        object['lightcurve']['features']['colours']['latest_g_minus_r_val'] = g__r_val
+        object['lightcurve']['features']['colours']['latest_g_minus_r_err'] = g__r_err
         
         # iterate through the TNS info for each object if it exists and extract the most useful info to stick into the features dictionary
         if bool(object['tns']):
@@ -182,83 +171,75 @@ def extractGeneralRate(lightcurve, rateform):
 
 
 
-def extractLatestColour(bluefil, redfil):
+def extractLatestColour(blue_raw_lc, blue_model_lc, red_raw_lc, red_model_lc):
 
-    # list out the data components
-    if len(bluefil) > 1:
-        bluefil_phase = bluefil[0]
-        bluefil_mags = bluefil[1]
-        bluefil_errs = bluefil[2]
-    else:
-        bluefil = bluefil[0]
-        bluefil_phase = [round(bluefil['phase'], 2)]
-        bluefil_mags = [bluefil['magpsf']]
-        bluefil_errs = [bluefil['sigmapsf']]
-
-    if len(redfil) > 1:
-        redfil_phase = redfil[0]
-        redfil_mags = redfil[1]
-        redfil_errs = redfil[2]
-    else:
-        redfil = redfil[0]
-        redfil_phase = [round(redfil['phase'], 2)]
-        redfil_mags = [redfil['magpsf']]
-        redfil_errs = [redfil['sigmapsf']]
-
-    # first check if the different colour models overlap at all
-    colours_overlap = np.arange(max(bluefil_phase[0], redfil_phase[0]), min(bluefil_phase[-1], redfil_phase[-1])+0.1, 0.1).tolist()
-
-    if len(colours_overlap) > 0:
-
-        # determine which filter has shortage phase coverage
-        # that filter will determine when the latest colour measurement if possible
-        bluefil_max_phase = max(bluefil_phase)
-        redfil_max_phase = max(redfil_phase)
-
-        phase_diff = bluefil_max_phase-redfil_max_phase
-
-        # if phase diff is negative then the bluer filter has the shortest phase coverage
-        # colour will be measured at the latest blue epoch
-        if phase_diff < 0:
-            blue_mag_val = bluefil_mags[-1]
-            blue_mag_err = bluefil_errs[-1]
-            try:
-                red_phase_match_idx = redfil_phase.index(bluefil_max_phase)
-                red_mag_val = redfil_mags[red_phase_match_idx]
-                red_mag_err = redfil_errs[red_phase_match_idx]
-            except ValueError:
-                lowest_red_phase = redfil_phase[0]
-                if lowest_red_phase - bluefil_max_phase <= 0.125:
-                    red_mag_val = redfil_mags[0]
-                    red_mag_err = redfil_errs[0]
-
-        # else if phase diff is positive then the redder filter has the shortest phase coverage
-        # colour will be measured at the latest red epoch
-        elif phase_diff > 0:
-            red_mag_val = redfil_mags[-1]
-            red_mag_err = redfil_errs[-1]
-            try:
-                blue_phase_match_idx = bluefil_phase.index(redfil_max_phase)
-                blue_mag_val = bluefil_mags[blue_phase_match_idx]
-                blue_mag_err = bluefil_errs[blue_phase_match_idx]
-            except ValueError:
-                lowest_blue_phase = bluefil_phase[0]
-                if lowest_blue_phase - redfil_max_phase <= 0.125:
-                    blue_mag_val = bluefil_mags[0]
-                    blue_mag_err = bluefil_errs[0]
-        # else both filters have the same phase coverage
-        else:
-            blue_mag_val = bluefil_mags[-1]
-            blue_mag_err = bluefil_errs[-1]
-            red_mag_val = redfil_mags[-1]
-            red_mag_err = redfil_errs[-1]
-
-        blue_minus_red_val = round(blue_mag_val - red_mag_val, 3)
-        blue_minus_red_err = round(((blue_mag_err**2) + (red_mag_err**2))**0.5, 3)
-    
-    else:
+    # if any filter is absent a colour cannot be measured
+    if len(blue_raw_lc) == 0 or len(red_raw_lc) == 0:
         blue_minus_red_val = 'unknown'
         blue_minus_red_err = 'unknown'
+    else:
+        
+        #
+        if len(blue_model_lc) > 0:
+            blue_latest_phase = blue_model_lc[0][-1]
+            blue_latest_magvl = blue_model_lc[1][-1]
+            blue_latest_mager = blue_model_lc[2][-1]
+        else:
+            blue_latest_phase = blue_raw_lc[-1]['phase']
+            blue_latest_magvl = blue_raw_lc[-1]['magpsf']
+            blue_latest_mager = blue_raw_lc[-1]['sigmapsf']
+
+        if len(red_model_lc) > 0:
+            red_latest_phase = red_model_lc[0][-1]
+            red_latest_magvl = red_model_lc[1][-1]
+            red_latest_mager = red_model_lc[2][-1]
+        else:
+            red_latest_phase = red_raw_lc[-1]['phase']
+            red_latest_magvl = red_raw_lc[-1]['magpsf']
+            red_latest_mager = red_raw_lc[-1]['sigmapsf']
+
+
+        # predefine colour variables to check if colour measurements have been made later
+        blue_minus_red_val = ''
+        blue_minus_red_err = ''
+        
+        # if the latest phase is similar in both filters perform the colour measurement immediately
+        if -0.125<= (blue_latest_phase - red_latest_phase) <= 0.125:
+            blue_minus_red_val = blue_latest_magvl - red_latest_magvl
+            blue_minus_red_err = ( (blue_latest_mager**2) + (red_latest_mager**2) )**0.5
+        
+       # else if the blue filter phase is much later than the red filter phase
+       # and blue filter has a modelled light curve
+       # loop backwards through blue filter until a matching phase is found
+        elif (blue_latest_phase - red_latest_phase) > 0.125 and len(blue_model_lc) > 0:
+
+            for bluephase in reversed(blue_model_lc[0]):
+                if (abs(bluephase - red_latest_phase)) <= 0.125:
+                    blueidx = blue_model_lc[0].index(bluephase)
+                    bluemag = blue_model_lc[1][blueidx]
+                    blueerr = blue_model_lc[2][blueidx]
+                    blue_minus_red_val = bluemag - red_latest_magvl
+                    blue_minus_red_err = ( (blueerr**2) + (red_latest_mager**2) )**0.5
+                    break
+        
+        # else if the red filter phase is much later than the blue filter phase
+        # and red filter has a modelled light curve
+        # loop backwards through red filter until a matching phase is found
+        elif (blue_latest_phase - red_latest_phase) < -0.125 and len(red_model_lc) > 0:
+
+            for redphase in reversed(red_model_lc[0]):
+                if (abs(redphase - blue_latest_phase)) <= 0.125:
+                    redidx = red_model_lc[0].index(redphase)
+                    redmag = red_model_lc[1][redidx]
+                    rederr = red_model_lc[2][redidx]
+                    blue_minus_red_val = blue_latest_magvl - redmag
+                    blue_minus_red_err = ( (blue_latest_mager**2) + (rederr**2) )**0.5
+                    break
+        
+        # if no colour measurement was made then the blue and red filters never allign
+        if str(blue_minus_red_val) == '':
+            blue_minus_red_val = 'unknown'
+            blue_minus_red_err = 'unknown'
 
 
     return blue_minus_red_val, blue_minus_red_err
