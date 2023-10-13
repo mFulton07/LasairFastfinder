@@ -131,7 +131,7 @@ def plotModelLightCurves(objectId, rawdata, modeldata, classdict, tnsdata, objda
     ax1.invert_yaxis()
 
     props = dict(boxstyle='round', facecolor='gray', alpha=0.67)
-    ax1.text    (0.05, 0.05, f'IAU Name: {iauname}  ---  Spectral Type: {spectyp}  ---  Host z: {redshift}  ---  Host m-M: {distmod}  ---  Features Implied: {implied}', transform=plt.gcf().transFigure, fontsize=14, verticalalignment='top', bbox=props)
+    ax1.text    (0.06, 0.04, f'IAU Name: {iauname}  ---  Spectral Type: {spectyp}  ---  Host z: {redshift}  ---  Host m-M: {distmod}  ---  Features Implied: {implied}', transform=plt.gcf().transFigure, fontsize=12.5, verticalalignment='top', bbox=props)
 
     plt.subplots_adjust(right=0.75)
     plt.subplots_adjust(bottom=0.17)
