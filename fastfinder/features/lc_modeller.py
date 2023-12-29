@@ -4,6 +4,11 @@ import fastfinder.dustmaps.extinction as dust
 from astropy.time import Time
 from sklearn.metrics import r2_score
 from scipy.optimize import minimize
+from scipy.optimize import curve_fit
+from scipy.optimize import OptimizeWarning
+import warnings
+warnings.filterwarnings("ignore", category=RuntimeWarning)
+warnings.filterwarnings("ignore", category=OptimizeWarning)
 
 
 def modelLightCurves(objectset, templates, logger):
@@ -42,8 +47,8 @@ def modelLightCurves(objectset, templates, logger):
     # templates exist already modelled so need to produce models for only the ingested objects
     for object in objectset:
 
-        # default implied fit to "N"
-        object['objectData']['isimplied'] = 'N'
+        # default inferred fit to "N"
+        object['objectData']['isinferred'] = 'N'
         
         # iterate through the different singleband lightcurves
         for filter in object['lightcurve']['raw_singlebands']:
@@ -58,12 +63,12 @@ def modelLightCurves(objectset, templates, logger):
             # should always be the case as raw singleband lightcurves are not created for filters with only one epoch
             if len(xData) > 1:
 
-                xModel, yModel, yModelErr, is_implied = curveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
+                xModel, yModel, yModelErr, is_inferred = curveFitting(xData, yData, yDataErr, logger, object['objectId']+'-'+filter)
                 object['lightcurve']['model_singlebands'][filter] = [xModel,yModel,yModelErr]
             
-                # check if any of the fits are implied
-                if is_implied:
-                    object['objectData']['isimplied'] = 'Y'
+                # check if any of the fits are inferred
+                if is_inferred:
+                    object['objectData']['isinferred'] = 'Y'
 
     return objectset, templates
 
@@ -330,7 +335,7 @@ def stackLightCurves(objectset, logger):
                     # else if bin contains any detection, then take average of those detections for the bin stack
                     elif dets_cnt > 0:
 
-                        bin_detections_dets = [epoch for epoch in bin_detections if epoch['candid']]
+                        bin_detections_dets = [epoch for epoch in bin_detections if epoch['candid']=='det']
 
                         stacked_bin = {}
                         sum_weighted_flux = 0
@@ -410,6 +415,8 @@ def stackLightCurves(objectset, logger):
 
 def curveFitting(xData, yData, yDataErr, logger, objectId):
 
+    #print(objectId)
+
     # if the light curve consists of only three epochs check if the peak lies in the middle of the time range
     # if not then mark the peak as skewed and skip polynomial fitting as an inflated peak will form
     t_min = min(xData)
@@ -433,25 +440,84 @@ def curveFitting(xData, yData, yDataErr, logger, objectId):
     
     # if there are more than two datapoints to model
     # and if the datpoints aren't skewed attempt lightcurve modelling
-    R2score_thold = 0.95
-    if len(xData) > 2 and not skewed_peak:   
+    R2score_thold_ploy = 0.975
+    R2score_thold_pwr  = 0.995
+    R2score_polyfit = 0.0
+    R2score_powerlaw = 0.0
+    if len(xData) > 2 and not skewed_peak:
+
+        # first check if a powerlaw fit is possible as it is a more restrictive fitting procedure
+        peak_idx = yData.index(min(yData))
+        yData_postpeak = yData[peak_idx:]
+        xData_postpeak = xData[peak_idx:]
+        yDataErr_postpeak = yDataErr[peak_idx:] 
+        yData_prepeak = yData[:peak_idx]
+        xData_prepeak = xData[:peak_idx]
         
+        if len(yData_postpeak) > 2 and len(yData_prepeak) < 3:
+            
+            # remove non-detections from the data
+            nondet_idxs = [yDataErr_postpeak.index(dp) for dp in yDataErr_postpeak if np.isnan(dp)]
+            for idx in reversed(nondet_idxs):
+                xData_postpeak.pop(idx)
+                yData_postpeak.pop(idx)
+                yDataErr_postpeak.pop(idx)
+
+            R2score_powerlaw, popt_pwr, mjd_offset_pwr = pwrDecayFit(xData_postpeak, yData_postpeak, yDataErr_postpeak, R2score_thold_pwr)
+        else:
+            R2score_powerlaw = 0.0
+
+
         # check if the data has non detections
         nondets = [val for val in yDataErr if np.isnan(val)]
-        # attempt a polynomial fit to the data
+        # always attempt a polynomial fit to the data
+        # regardless if a powerlaw fit was attempted
         if len(nondets) > 0:
-            R2score, popt = polyFitNonDets(xData, yData, yDataErr, R2score_thold)
+            R2score_polyfit, popt_poly = polyFitNonDets(xData, yData, yDataErr, R2score_thold_ploy)
         else:
-            R2score, popt = polyFitDets(xData, yData, yDataErr, R2score_thold)
+            R2score_polyfit, popt_poly = polyFitDets(xData, yData, yDataErr, R2score_thold_ploy)
+
         
-        # check if the polynomial fits are accurate enough
-        if R2score >= R2score_thold:
-            poly = np.poly1d(popt)
+        # check if if the powerlaw decay fit is accurate enough
+        if R2score_powerlaw >= R2score_thold_pwr:
+            tfine = np.arange(min(xData_postpeak)+mjd_offset_pwr,max(xData_postpeak)+mjd_offset_pwr+0.001,0.001)
+            Xmod = [round(x,3) for x in tfine]
+            Ymod = list(powerlaw(Xmod, *popt_pwr))
+            Xmod = [phs-mjd_offset_pwr for phs in Xmod]
+            Ymoderr = errorModellingDists(tfine, [phs+mjd_offset_pwr for phs in xData_postpeak], yData_postpeak, yDataErr_postpeak, popt_pwr, 'PWR') 
+            
+            # if there is any data prior to the peak
+            # check the peak is significantly brighter than the epoch prior to peak
+            # and model the rise component through connect the dots
+            yData_peak_err_thold = yDataErr[peak_idx]
+            if len(xData_prepeak) > 0 and yData_prepeak[-1] - yData_postpeak[0] > yData_peak_err_thold:
+                X_prepeak = []
+                Y_prepeak = []
+                Yerr_prepeak = []
+                X_prepeak.append(xData_prepeak[-1])
+                X_prepeak.append(Xmod[0])
+                Y_prepeak.append(yData_prepeak[-1])
+                Y_prepeak.append(Ymod[0])
+                Yerr_prepeak.append(Ymoderr[0])
+                Yerr_prepeak.append(Ymoderr[0])
+                Xmod_prepeak, Ymod_prepeak, Ymoderr_prepeak = connectTheDots(X_prepeak, Y_prepeak, Yerr_prepeak)
+                Xmod_prepeak.pop()
+                Ymod_prepeak.pop()
+                Ymoderr_prepeak.pop()
+                Xmod = Xmod_prepeak + Xmod
+                Ymod = Ymod_prepeak + Ymod
+                Ymoderr = Ymoderr_prepeak + Ymoderr
+
+
+        # else check if any of the polynomial fits are accurate enough
+        elif R2score_polyfit >= R2score_thold_ploy:
+            poly = np.poly1d(popt_poly)
             tfine = np.arange(t_min,t_max+0.001,0.001)
             Xmod = [round(x,3) for x in tfine]
             Ymod = list(poly(Xmod))
-            Ymoderr = errorModellingDists(tfine, xData, yData, yDataErr, popt)
-        else:    
+            Ymoderr = errorModellingDists(tfine, xData, yData, yDataErr, popt_poly, 'POLY')
+         # else abort to the connect the dots procedure
+        else:
             Xmod, Ymod, Ymoderr = connectTheDots(xData, yData, yDataErr)
         
     # else if too few datapoints or the datapoints are skewed 
@@ -471,13 +537,12 @@ def curveFitting(xData, yData, yDataErr, logger, objectId):
     modl_peak_phs = Xmod[modl_peak_idx]
 
     if (meas_peak_phs - 2*0.125 <= modl_peak_phs <= meas_peak_phs + 2*0.125) and (meas_peak_val - meas_peak_err <= modl_peak_val <= meas_peak_val + meas_peak_err):
-        feats_implied = False
+        feats_inferred = False
     else:
-        feats_implied = True
+        feats_inferred = True
 
 
-
-    return Xmod, Ymod, Ymoderr, feats_implied
+    return Xmod, Ymod, Ymoderr, feats_inferred
 
 
 
@@ -494,7 +559,9 @@ def polyFitNonDets(xData, yData, yDataErr, R2score_thold):
     max_gap = max(cadence_list)
     min_gap = min(cadence_list)
 
-    if max_gap / min_gap <= 2.0:
+    if len(xData) < 5:
+        deg_thold = 2
+    elif max_gap / min_gap <= 2.0:
         deg_thold = len(xData) - 1
     else:
         deg_thold = int(round(len(xData)**0.5,0))
@@ -511,6 +578,7 @@ def polyFitNonDets(xData, yData, yDataErr, R2score_thold):
     # using a combination of polyfit, chi^2 and R^2 scores
     r2score = 0.0
     r2score_dict = {}
+    # R2 score needed in while clause to ostain the best fitting lowest degree polynomial
     while r2score <= R2score_thold and deg <= deg_thold:
 
         # manually perform a chi^2 check on the polynomial fit
@@ -558,69 +626,6 @@ def polyFitNonDets(xData, yData, yDataErr, R2score_thold):
 
 
 
-def polyFitNonDetsoldy(xData, yData, yDataErr, R2score_thold):
-
-    # determine the maximum polynomial degree that can be fitted
-    # based on the number of detections and the cadence of detections
-    deg = 1
-    cadence_list = []
-    for idx, val in enumerate(xData):
-        if idx + 1 < len(xData):
-            cadence_list.append(xData[idx+1] - xData[idx])
-    max_gap = max(cadence_list)
-    min_gap = min(cadence_list)
-
-    if max_gap / min_gap <= 2.0:
-        deg_thold = len(xData) - 1
-    else:
-        deg_thold = int(round(len(xData)**0.5,0))
-    if deg_thold > 5:
-        deg_thold = 5
-
-    # make a list of the indexes for the non detections
-    nondets_idxs = [idx for idx, val in enumerate(yDataErr) if np.isnan(val)]
-    
-    upplim_err = min([val for val in yDataErr if ~np.isnan(val)]) # the weight of the non-detection cannot be better than the highest weighted detection
-    upplim_adjuster = 0.0
-    upplim_thold = 100.0
-    r2score = 0.0
-    r2score_dict = {}
-    # optimize the polynomial curve fit
-    while r2score <= R2score_thold and upplim_adjuster <= upplim_thold:
-
-        # adjust the upper limits
-        yDataAdjust = [y for y in yData]
-        for idx in nondets_idxs:
-            yDataAdjust[idx] = yDataAdjust[idx] + upplim_err + upplim_adjuster
-        
-        # calculate weights for the detections and adjusted upper limits
-        yDataErrAllDps = [upplim_err + upplim_adjuster if np.isnan(x) else x for x in yDataErr]
-        weights = [1/(err) for err in yDataErrAllDps]
-
-        # fit an optimized nth degree polynomial to the non detection adjusted lightcurve and obtain the coefficients of the fit
-        popts, pcov = np.polyfit(xData, yDataAdjust, deg, w=weights, cov='unscaled')
-
-        # calculate the R^2 score of the polynomial fit to the adjusted lightcurve with optimized coefficients
-        r2score = r2_score(yDataAdjust, np.polyval(popts, xData), sample_weight=weights)
-        r2score_dict[r2score] = popts
-
-        # if a good fit was not obtained with current polynomial order and the upper limit adjuster threshold has been reached
-        # increase degree of polynomial order if increasible and try again
-        # until max polynomial order is reached
-        upplim_adjuster += 0.1
-        if upplim_adjuster > upplim_thold and deg < deg_thold:
-            upplim_adjuster = 0.0
-            deg += 1
-    
-    # define final polynomial model after optimization
-    # based on which set of coefficients got the best R2 score
-    max_R2score = max(r2score_dict.keys())
-    popt = r2score_dict[max_R2score]
-
-    return max_R2score, popt
-
-
-
 def polyFitDets(xData, yData, yDataErr, R2score_thold):
 
     # determine the maximum polynomial degree that can be fitted
@@ -643,6 +648,7 @@ def polyFitDets(xData, yData, yDataErr, R2score_thold):
     r2score = 0.0
     r2score_dict = {}
     # optimize the polynomial curve fit
+    # R2 score needed in while clause to ostain the best fitting lowest degree polynomial
     while r2score <= R2score_thold and deg <= deg_thold:
 
         # calculate weights for the detections 
@@ -666,6 +672,50 @@ def polyFitDets(xData, yData, yDataErr, R2score_thold):
     popt = r2score_dict[max_R2score]
 
     return max_R2score, popt
+
+
+
+def pwrDecayFit(xData, yData, yDataErr, R2score_thold):
+
+    weights = [1/(err) for err in yDataErr]
+
+    r2score = 0.0
+    mjd_offset = 0.0
+    r2score_dict = {}
+    mjd_offset_dict = {}
+
+    # same powerlaw formula being used with changing arbitary scaling, don't need to include check on R2 score in while clause
+    while mjd_offset <= 10:
+
+        # add an arbitary phase (mjd) offset to the data
+        xData_offset = [xdp+mjd_offset for xdp in xData]
+
+        # try and fit a powerlaw decay to the data and optimize the fit
+        try:
+            popt, pcov = curve_fit(powerlaw, xData_offset, yData, check_finite=True, sigma=yDataErr, absolute_sigma=True, maxfev=10000)
+            # calculate the R2 score for the optimized powerlaw fit
+            r2score = r2_score(yData, powerlaw(xData_offset, *popt), sample_weight=weights)
+        # if anything goes wrong abort and set default values
+        except:
+            r2score = 0.0
+            popt = [0,0]
+        
+        r2score_dict[r2score] = popt
+        mjd_offset_dict[r2score] = mjd_offset
+        mjd_offset += 0.1
+    
+    # define final polynomial model after optimization
+    # based on which set of coefficients got the best R2 score
+    max_R2score = max(r2score_dict.keys())
+    popt = r2score_dict[max_R2score]
+    pmjd_offset = mjd_offset_dict[max_R2score]
+    
+    return max_R2score, popt, pmjd_offset
+
+# Power-law comparision
+def powerlaw(t, k, alpha):
+    Ft = k * (t**-alpha)
+    return Ft
 
 
 
@@ -695,15 +745,26 @@ def connectTheDots(xData, yData, yDataErr):
 
 
 
-def errorModellingDists(tfine, xData, yData, yDataErr, popt):
-    poly = np.poly1d(popt)
-    yDataErr_len = len([err for err in yDataErr if not np.isnan(err)])
-
+def errorModellingDists(tfine, xData, yData, yDataErr, popt, mode):
+    
     y__y_pred_dists = []
-    for i in range(len(xData)):
-        if ~np.isnan(yDataErr[i]):
-            dist = (yData[i]-poly(xData[i]) + yDataErr[i])**2
-            y__y_pred_dists.append(dist)
+
+    if mode == 'POLY':
+        poly = np.poly1d(popt)
+        yDataErr_len = len([err for err in yDataErr if not np.isnan(err)])
+
+        for i in range(len(xData)):
+            if ~np.isnan(yDataErr[i]):
+                dist = (yData[i]-poly(xData[i]))**2 + yDataErr[i]**2
+                y__y_pred_dists.append(dist)
+    
+    if mode == 'PWR':
+        yDataErr_len = len([err for err in yDataErr if not np.isnan(err)])
+        
+        for i in range(len(xData)):
+             if ~np.isnan(yDataErr[i]):
+                dist = (yData[i]-powerlaw(xData[i], *popt))**2 + yDataErr[i]**2
+                y__y_pred_dists.append(dist)
     
     YmodErr = (sum(y__y_pred_dists)**0.5) / yDataErr_len
 

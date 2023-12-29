@@ -1,4 +1,4 @@
-version        = '2.0.2'
+version        = '2.1.0'
 group_id       = 'FastfinderBookmark'
 topic_in       = 'lasair_144FastfinderFeederQuery'  # https://lasair-ztf.lsst.ac.uk/filters/97//
 topic_out      = 'fastfinder'

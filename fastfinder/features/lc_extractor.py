@@ -73,7 +73,7 @@ def fastFeatureExtractor(objectset, logger):
                 object['lightcurve']['features'][singleband]['overall_incline_rate_err'] = incline_rate_err
 
                 # calculate overall delcine rate from peak to latest epoch
-                decline_rate,  decline_rate_err = extractGeneralRate(lightcurve, 'decline')
+                decline_rate, decline_rate_err = extractGeneralRate(lightcurve, 'decline')
                 object['lightcurve']['features'][singleband]['overall_decline_rate_val'] = decline_rate
                 object['lightcurve']['features'][singleband]['overall_decline_rate_err'] = decline_rate_err
         
@@ -157,12 +157,16 @@ def extractGeneralRate(lightcurve, rateform):
 
     # calculate incline/decline rate and error if applicable
     if peak_phase != dayspan_phase:
-        dm = peak_mag - dayspan_mag
+        dt = abs(peak_phase - dayspan_phase)
+        dm = abs(peak_mag - dayspan_mag)
         dm_err = ((peak_err**2) + (dayspan_err**2))**0.5
-        dt = peak_phase - dayspan_phase
-        dmdt = abs(round(dm/dt, 3))
-        dmdt_err = abs(round((dm_err / dm) * dmdt, 3))
         
+        if dt > 0.125:
+            dmdt = round(dm/dt, 3)
+            dmdt_err = round((dm_err / dm) * dmdt, 3)
+        else:
+            dmdt = 'unknown'
+            dmdt_err = 'unknown'
     else:
         dmdt = 'unknown'
         dmdt_err = 'unknown'

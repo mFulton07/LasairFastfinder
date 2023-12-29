@@ -11,6 +11,12 @@ def LasairStreamFilter(alertstream, logger):
         full_lc = object['lightcurve']['raw_multibands']
         distnct_fids_list = list(set([epoch['fid'] for epoch in full_lc]))
 
+        # FOR DEBUG AND TESTING PURPOSES. REMOVE COMMENTS AS REQUIRED
+        #mjd_lim = 99999999
+        #for datapoint in reversed(full_lc):
+        #    if datapoint['mjd'] > mjd_lim:
+        #        full_lc.remove(datapoint)
+
         # first drop all detections where the diff is not positive
         for datapoint in reversed(full_lc):
             if 'candid' in datapoint and datapoint['isdiffpos'] == 'f':
@@ -19,7 +25,7 @@ def LasairStreamFilter(alertstream, logger):
 
         # next drop all detections with S/N less than 3-sigma
         for datapoint in reversed(full_lc):
-            if 'candid' in datapoint and datapoint['sigmapsf'] > 0.34:
+            if 'candid' in datapoint and datapoint['sigmapsf'] > 0.334:
                 full_lc.remove(datapoint)
 
 
@@ -40,14 +46,13 @@ def LasairStreamFilter(alertstream, logger):
                 distnct_fids_list.remove(fid_val)
 
         
-        # next drop all non-detections for a filter if the non-detection are between real detections
-        for fid_val in distnct_fids_list:
-            fid_dets_lc = [epoch for epoch in full_lc if 'candid' in epoch and epoch['fid'] == fid_val] 
-            first_det_jd = fid_dets_lc[0]['jd'] - 0.125
-            final_det_jd = fid_dets_lc[-1]['jd'] + 0.125
-            for datapoint in reversed(full_lc):
-                if 'candid' not in datapoint and datapoint['fid'] == fid_val and first_det_jd < datapoint['jd'] < final_det_jd:
-                    full_lc.remove(datapoint)
+        # next drop all non-detections if the non-detection are between real detections
+        full_dets_lc = [epoch for epoch in full_lc if 'candid' in epoch] 
+        nondet_low_jd = full_dets_lc[0]['jd'] + 0.125
+        nondet_top_jd = full_dets_lc[-1]['jd'] - 0.125
+        for datapoint in reversed(full_lc):
+            if nondet_low_jd < datapoint['jd'] < nondet_top_jd and 'candid' not in datapoint:
+                full_lc.remove(datapoint)
         
 
         # next drop all non-detections for a filter if the non-detections are +/- 7 days from the real detection extremities
@@ -69,27 +74,34 @@ def LasairStreamFilter(alertstream, logger):
             
             fid_dets_lc = [epoch for epoch in full_lc if 'candid' in epoch and epoch['fid'] == fid_val]
             first_det = fid_dets_lc[0]
-            final_det = fid_dets_lc[-1]
             
             for datapoint in reversed(full_lc):
                 if datapoint['fid'] == fid_val:
                     if datapoint['jd'] < first_det['jd']:
 
                         time_diff = first_det['jd'] - datapoint['jd']
-                        mag_lim = first_det['magpsf'] + (time_diff * thold.incline_thold)
+                        mag_lim = first_det['magpsf'] + (time_diff * 1.1 * thold.incline_thold)
                         if datapoint['magpsf'] < mag_lim:
                             full_lc.remove(datapoint)
                         else:
                             first_det = datapoint
-
-                    elif datapoint['jd'] > final_det['jd']:
+            
+            full_lc.reverse()
+            fid_dets_lc = [epoch for epoch in full_lc if 'candid' in epoch and epoch['fid'] == fid_val]
+            final_det = fid_dets_lc[0]
+            
+            for datapoint in reversed(full_lc):
+                if datapoint['fid'] == fid_val:
+                    if datapoint['jd'] > final_det['jd']:
 
                         time_diff = datapoint['jd'] - final_det['jd']
-                        mag_lim = final_det['magpsf'] + (time_diff * thold.decline_thold)
+                        mag_lim = final_det['magpsf'] + (time_diff * 1.1 * thold.decline_thold)
                         if datapoint['magpsf'] < mag_lim:
                             full_lc.remove(datapoint)
                         else:
                             final_det = datapoint
+            
+            full_lc.reverse()
 
         
 

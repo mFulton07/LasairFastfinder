@@ -132,15 +132,15 @@ def contrastFeatureThresholds(objectset, logger):
             object['explanation'] = object['explanation'] + f' The predicted range in peak absolute magnitude (M = {round(brightest_mag_val,2)} +/- {round(brightest_mag_err,2)}) lies within the {peak_mag_resembles_str} regime(s).'
 
         # if the polynomial fit implies features that are not directly measured from the data
-        if object['objectData']['isimplied'] == 'Y' and  object['classification'] == 'FAST' and len(peak_mag_resembles_lst) > 0:
+        if object['objectData']['isinferred'] == 'Y' and  object['classification'] == 'FAST' and len(peak_mag_resembles_lst) > 0:
             object['classification'] =  object['classification'] + ' (I)'
-            object['explanation'] = object['explanation'] + ' The fast nature and peak brightness have been implied from the fitted models.'
-        elif object['objectData']['isimplied'] == 'Y' and  object['classification'] == 'FAST':
+            object['explanation'] = object['explanation'] + ' The fast nature and peak brightness have been inferred from the fitted models.'
+        elif object['objectData']['isinferred'] == 'Y' and  object['classification'] == 'FAST':
             object['classification'] =  object['classification'] + ' (I)'
-            object['explanation'] = object['explanation'] + ' The fast nature has been implied from the fitted models.'
-        elif object['objectData']['isimplied'] == 'Y' and  object['classification'] == 'SN':
+            object['explanation'] = object['explanation'] + ' The fast nature has been inferred from the fitted models.'
+        elif object['objectData']['isinferred'] == 'Y' and  object['classification'] == 'SN':
             object['classification'] =  object['classification'] + ' (I)'
-            object['explanation'] = object['explanation'] + ' The supernova-like nature has been implied from the fitted models.'
+            object['explanation'] = object['explanation'] + ' The supernova-like nature has been inferred from the fitted models.'
         
         # if a colour feature is available add to the description
         if object['lightcurve']['features']['colours']['latest_g_minus_r_val'] != 'unknown':
