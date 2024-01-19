@@ -136,7 +136,7 @@ def plotModelLightCurves(objectId, rawdata, modeldata, classdict, tnsdata, objda
     plt.subplots_adjust(right=0.75)
     plt.subplots_adjust(bottom=0.17)
     
-    plt.savefig(f"fastfinder/outputs/{objectId}.png", dpi=fig.dpi)
+    plt.savefig(f"fastfinder/outputs/{objectId}.png", dpi=fig.dpi, bbox_inches='tight')
     #plt.show()
     plt.close()
 
