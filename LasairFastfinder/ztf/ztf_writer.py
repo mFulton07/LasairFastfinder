@@ -1,7 +1,6 @@
-import properties
+from .. import properties
 import requests
 import json
-import properties
 import time
 from slack_sdk import WebClient
 client = WebClient(properties.slackbot_token)

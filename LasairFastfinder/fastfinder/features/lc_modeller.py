@@ -1,6 +1,6 @@
 import numpy as np
 import math as m
-import fastfinder.dustmaps.extinction as dust
+from ..dustmaps import extinction as dust
 from astropy.time import Time
 from sklearn.metrics import r2_score
 from scipy.optimize import minimize

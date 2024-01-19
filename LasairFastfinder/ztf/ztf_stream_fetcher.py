@@ -1,5 +1,5 @@
 import lasair
-import properties
+from .. import properties
 import json
 import time
 from datetime import datetime

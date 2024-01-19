@@ -1,4 +1,4 @@
-import fastfinder.thresholds as thold
+from .. import thresholds as thold
 import numpy as np
 
 def contrastFeatureThresholds(objectset, logger):

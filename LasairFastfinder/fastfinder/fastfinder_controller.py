@@ -1,9 +1,9 @@
-import fastfinder.templates.loader as ftl
-import fastfinder.features.lc_modeller as fflcm
-import fastfinder.features.lc_extractor as fflce
-import fastfinder.features.feat_contrastor as fffc
-import fastfinder.features.plotter as fffp
-import fastfinder.debug.lc_model_plotter as fdlcmp
+from .templates.loader import loadTemplates as ftl
+from .features.lc_modeller import modelLightCurves as fflcm
+from .features.lc_extractor import fastFeatureExtractor as fflce
+from .features.feat_contrastor import contrastFeatureThresholds as fffc
+from .features.plotter import setupModelLightCurves as fffp
+#from .debug.lc_model_plotter as fdlcmp
 
 
 def controller(mode, objectset, logger, debug):

@@ -1,5 +1,5 @@
 from operator import itemgetter
-import fastfinder.thresholds as thold
+from ..fastfinder import thresholds as thold
 
 def LasairStreamFilter(alertstream, logger):
 

@@ -1,5 +1,5 @@
 import lasair
-import properties
+from .. import properties
 
 
 def LasairObjectFetcher(objid, logger):

@@ -2,7 +2,7 @@ import os
 import argparse
 import logging
 from datetime import datetime
-import ztf.ztf_controller as zc
+from .ztf import ztf_controller as zc
 
 
 #Passable arguments when calling the Startup script 

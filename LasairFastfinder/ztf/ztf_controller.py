@@ -1,8 +1,8 @@
-import ztf.ztf_stream_fetcher as sfe
-import ztf.ztf_stream_filter as sfi
-import ztf.ztf_object_fetcher as owe
-import ztf.ztf_writer as w
-import fastfinder.fastfinder_controller as fc
+from .ztf_stream_fetcher import LasairStreamFetcher as sfe
+from .ztf_stream_filter import LasairStreamFilter as sfi
+from .ztf_object_fetcher import LasairObjectFetcher as owe
+from .ztf_writer import LasairObjectWriter as w
+from ..fastfinder import fastfinder_controller as fc
 
 
 def ZTFstream(logger, debug):
