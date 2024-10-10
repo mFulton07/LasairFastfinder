@@ -148,7 +148,7 @@ def contrastFeatureThresholds(objectset, logger):
             colerr = round(object['lightcurve']['features']['colours']['latest_g_minus_r_err'],2)
             object['explanation'] = object['explanation'] + f' The latest colour prediction is g-r = {colval} +/- {colerr}.'
             
-            if  object['objectData']['visualextinction'] > thold.lots_of_dust:
+            if 'visualextinction' in object['objectData'] and object['objectData']['visualextinction'] > thold.lots_of_dust:
                 dustval = round(object['objectData']['visualextinction'], 2)
                 object['explanation'] = object['explanation'] + f' There is considerable dust reddening (Av = {dustval}) along the line of sight to the transient.'
         
