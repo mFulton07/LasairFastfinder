@@ -10,7 +10,7 @@ import dustmaps.sfd
 def dustLightCurves(objectset, logger, dustmap_location=None):
 
     # check if SFD DustMaps have already been downloaded
-    if dustmap_location and os.path.exists(dustmaps_location+"/sfd/"):
+    if dustmap_location and os.path.exists(dustmap_location+"/sfd/"):
         config["data_dir"] = dustmap_location
     else:
         current_path = os.path.dirname(os.path.abspath(__file__))
