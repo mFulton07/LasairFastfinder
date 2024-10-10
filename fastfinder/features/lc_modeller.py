@@ -14,7 +14,7 @@ warnings.filterwarnings("ignore", category=RuntimeWarning)
 warnings.filterwarnings("ignore", category=OptimizeWarning)
 
 
-def modelLightCurves(objectset, templates, logger, dustLightCurves=True):
+def modelLightCurves(objectset, templates, logger, dustLightCurves=True, dustmap_location=None):
 
     # split the multiband lightcurves of the objects in the list of objects and templates in template datastore into singleband lightcurves
     objectset, templates = splitLightCurves(objectset, templates, logger)
@@ -45,7 +45,7 @@ def modelLightCurves(objectset, templates, logger, dustLightCurves=True):
     
     # Correct each singleband lightcurve for galactic dust extinction
     if dustLightCurves:
-        objectset = dust.dustLightCurves(objectset, logger)
+        objectset = dust.dustLightCurves(objectset, logger, dustmap_location)
 
     # next preoduce polynomial fitted models to the singleband lightcurves
     # templates exist already modelled so need to produce models for only the ingested objects
