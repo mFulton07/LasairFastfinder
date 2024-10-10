@@ -14,7 +14,7 @@ setup(
     description='Building lightcurve features for fast-evolving transients such as Kilonovae',
     long_description=readme(),
     long_description_content_type="text/markdown",
-    version=__version__
+    version=__version__,
     author='genghisken',
     author_email='ken.w.smith@gmail.com',
     license='MIT',
@@ -27,7 +27,7 @@ setup(
         'astropy',
         'dustmaps',
         'mocpy',
-        'scikit-learn,
+        'scikit-learn',
       ],
     classifiers=[
           'Development Status :: 4 - Beta',
