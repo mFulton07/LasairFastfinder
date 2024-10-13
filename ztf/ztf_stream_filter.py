@@ -1,7 +1,8 @@
+import os
 from operator import itemgetter
 import fastfinder.thresholds as thold
 
-def LasairStreamFilter(alertstream, logger):
+def LasairStreamFilter(alertstream, mjdclip, logger):
 
     obj_name_str = ''
     for object in reversed(alertstream):
@@ -11,11 +12,16 @@ def LasairStreamFilter(alertstream, logger):
         full_lc = object['lightcurve']['raw_multibands']
         distnct_fids_list = list(set([epoch['fid'] for epoch in full_lc]))
 
-        # FOR DEBUG AND TESTING PURPOSES. REMOVE COMMENTS AS REQUIRED
-        #mjd_lim = 99999999
-        #for datapoint in reversed(full_lc):
-        #    if datapoint['mjd'] > mjd_lim:
-        #        full_lc.remove(datapoint)
+        # clip the mjd range of the full lightcurve if provided in OBJECT mode
+        if mjdclip is not None:
+            for datapoint in reversed(full_lc):
+                if datapoint['mjd'] >  mjdclip[1] or datapoint['mjd'] < mjdclip[0]:
+                    full_lc.remove(datapoint)
+            # if the entire lightcurve was clipped out raise an error
+            if len(full_lc) == 0:
+                logger.error("Error clipping lightcuvre. Lightcurve sits outside the specified MJD range.")
+                os._exit(0)
+
 
         # first drop all detections where the diff is not positive
         for datapoint in reversed(full_lc):

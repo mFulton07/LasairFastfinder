@@ -1,7 +1,9 @@
 import os
 import argparse
 import logging
+import math
 from datetime import datetime
+from astropy.time import Time
 import ztf.ztf_controller as zc
 
 
@@ -9,10 +11,11 @@ import ztf.ztf_controller as zc
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Running Fastfinder: The Fast-transient lightcurve identifier tool.')
 
-    parser.add_argument('-mode', dest='fastfinderMode', choices=['STREAM','OBJECT'], help='Run either Fastfinder automatcially on an alert-stream or manually on a specific object in a telescope system. Mandatory - default: "STREAM".', default = 'STREAM')
-    parser.add_argument('-system', dest='telescopeSystem', choices=['ATLAS','LSST','PAN-STARRS','ZTF'], help='Telescope system on which to run Fastfinder. Mandatory - default: "ZTF". Note that "ATLAS and "PANSTARRS" are unavailable if running Fastfinder in "AUTO" mode.', default = 'ZTF')
-    parser.add_argument('-objid', dest='objectID', help='ID of an individual object in a telescope system. Required only if running Fastfinder Manually.', default = '')
-    parser.add_argument('-debug', dest='debug', choices=[1,0], help='Run Fastfinder with the Debug modules turned on/off. Mandatory - default: Off', default = 0)
+    parser.add_argument('-mode', dest='fastfinderMode', type=str, choices=['STREAM','OBJECT'], help='Run either Fastfinder automatcially on an alert-stream or manually on a specific object in a telescope system. Mandatory - default: "STREAM".', default = 'STREAM')
+    parser.add_argument('-system', dest='telescopeSystem', type=str, choices=['ATLAS','LSST','PAN-STARRS','ZTF'], help='Telescope system on which to run Fastfinder. Mandatory - default: "ZTF". Note that "ATLAS and "PANSTARRS" are unavailable if running Fastfinder in "AUTO" mode.', default = 'ZTF')
+    parser.add_argument('-objid', dest='objectID', type=str, help='ID of an individual object in a telescope system. Required only if running Fastfinder Manually.', default = None)
+    parser.add_argument('-mjdrange', dest='mjdClip', type=float, nargs=2, help='Restrict the MJD range [Min, Max] when running Fastfinder in Object mode. Optional - default: Unrestricted', default = [None, None])
+    parser.add_argument('-debug', dest='debug', type=int, choices=[1,0], help='Run Fastfinder with the Debug modules turned on/off. Mandatory - default: Off', default = 0)
     args = parser.parse_args()
 
 
@@ -34,9 +37,24 @@ logger.info(f"Fastfinder started with config: {args}")
 
 # Determine which functions to run based on user input
 if args.fastfinderMode == 'STREAM' and args.telescopeSystem == 'ZTF':
-    zc.ZTFstream(logger, int(args.debug))
+    zc.ZTFstream(logger, args.debug)
 elif args.fastfinderMode == 'OBJECT' and args.telescopeSystem == 'ZTF':
-    zc.ZTFobject(args.objectID, logger, int(args.debug))
+
+    # If running OBJECT mode then define the mjd range based on user input
+    if args.mjdClip[0] is None:
+        args.mjdClip[0] = 0.0
+    if args.mjdClip[1] is None:
+        args.mjdClip[1] = math.ceil(Time.now().mjd * 10) / 10
+
+    # Quick sanity checks for user inputs.
+    if args.mjdClip[1] <= args.mjdClip[0]:
+        logger.error("Error parsing MJD range. Max MJD cannot be greater-than / equal-to Min MJD.")
+        os._exit(0) 
+    if "ZTF" not in args.objectID:
+        logger.error("Error parsing ZTF object. Not a valid ZTF object ID.")
+        os._exit(0) 
+
+    zc.ZTFobject(args.objectID, args.mjdClip, logger, args.debug)
 
 
 # Clear out the Fastfinder outputs folder once the Fastfinder iteration has completed 

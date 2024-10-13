@@ -18,7 +18,7 @@ def ZTFstream(logger, debug):
 
     # filter the objects retrieved from the alertsream to quick dump slow longlived
     logger.info("Dumping bad Objects...")
-    alertstream = sfi.LasairStreamFilter(alertstream, logger)
+    alertstream = sfi.LasairStreamFilter(alertstream, None, logger)
     if len(alertstream) == 0:
         logger.warning("All objects were dumped! Cannot proceed with Fastfinder analysis.")
         exit()
@@ -39,7 +39,7 @@ def ZTFstream(logger, debug):
 
 
 
-def ZTFobject(objectID, logger, debug):
+def ZTFobject(objectID, mjdclip, logger, debug):
 
     # fetch the alertsream from Lasair
     logger.info("Fetching ZTF Object...")
@@ -52,7 +52,7 @@ def ZTFobject(objectID, logger, debug):
 
     # run the object through the filtering process to clean the lightcurve and see if it would survive the in the Alert Stream ingest.
     logger.info("Checking Lightcuvre Quality...")
-    ztfobject = sfi.LasairStreamFilter(ztfobject, logger)
+    ztfobject = sfi.LasairStreamFilter(ztfobject, mjdclip, logger)
     if len(ztfobject) == 0:
         logger.warning("The object was dumped! Cannot proceed with Fastfinder analysis.")
         exit()

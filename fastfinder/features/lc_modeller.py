@@ -440,7 +440,13 @@ def curveFitting(xData, yData, yDataErr, logger, objectId):
     
     # if there are more than two datapoints to model
     # and if the datpoints aren't skewed attempt lightcurve modelling
-    R2score_thold_ploy = 0.975
+    # data with smaller errors should have tighter constraining models - use the median or mean of the errors - whichever is greater - including an arbitrary scalar 
+    yDataErrList = [val for val in yDataErr if not np.isnan(val)]
+    P0 = np.percentile(yDataErrList, 0)
+    P75 = np.percentile(yDataErrList, 75)
+    clipped_yDataErrList = [x for x in yDataErrList if P0 <= x <= P75]
+    R2score_thold_ploy_limitter = 1.01 * max([ np.mean(clipped_yDataErrList), np.median(clipped_yDataErrList) ])
+    R2score_thold_ploy = round(1.0 - R2score_thold_ploy_limitter, 3)
     R2score_thold_pwr  = 0.995
     R2score_polyfit = 0.0
     R2score_powerlaw = 0.0
@@ -569,11 +575,11 @@ def polyFitNonDets(xData, yData, yDataErr, R2score_thold):
         deg_thold = 5
 
     # assign a starting value to the error on the non detections
-    # the accuracy of the non-detection cannot be better than the accuracy of the most accurate detection
-    # and the accuracy of the non-detection cannot be worse than a 3-sigma detection
+    # the starting accuracy of the non-detection cannot be better than the accuracy of the most accurate detection
+    # setting an arbitrary threshold on the upper limit to prevent the loop running endlessly
     min_err = min([val for val in yDataErr if ~np.isnan(val)])
     upplim_err = min_err
-    upplim_thold = 0.35
+    upplim_thold = 5.0
     # find the polynomial that best represents the observed data
     # using a combination of polyfit, chi^2 and R^2 scores
     r2score = 0.0
@@ -612,7 +618,7 @@ def polyFitNonDets(xData, yData, yDataErr, R2score_thold):
         # if a good fit was not obtained with current polynomial order and the upper limit penalizer threshold has been reached
         # increase degree of polynomial order and try again
         # until max polynomial order is reached as determined by while loop
-        upplim_err += 0.01
+        upplim_err += 0.05
         if upplim_err > upplim_thold:
             upplim_err = min_err
             deg += 1

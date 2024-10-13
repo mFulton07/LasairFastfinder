@@ -9,16 +9,16 @@ plt.rcParams['figure.autolayout']=True
 plt.rcParams['mathtext.fontset']='dejavuserif' 
 
 # plot the raw and modelled lightcurve data for the objects classified as FAST or if Fastfinder is ran in OBJECT mode
-def setupModelLightCurves(mode, objectset, logger):
+def setupModelLightCurves(mode, objectset, debug, logger):
 
     for object in objectset:
-        if mode == 'OBJECT' or 'FAST' in object['classification']:
-            plotModelLightCurves(object['objectId'], object['lightcurve']['raw_singlebands'], object['lightcurve']['model_singlebands'], object['classdict'], object['lightcurve']['features']['tns'], object['objectData'], logger)
+        if mode == 'OBJECT' or debug == 1 or 'FAST' in object['classification']:
+            plotModelLightCurves(object['objectId'], object['lightcurve']['raw_singlebands'], object['lightcurve']['model_singlebands'], object['classdict'], object['lightcurve']['features']['tns'], object['objectData'], debug, logger)
     return
 
 
 
-def plotModelLightCurves(objectId, rawdata, modeldata, classdict, tnsdata, objdata, logger):
+def plotModelLightCurves(objectId, rawdata, modeldata, classdict, tnsdata, objdata, debug,logger):
 
     if len(tnsdata) > 0:
         iauname = tnsdata['iauname']
@@ -137,7 +137,8 @@ def plotModelLightCurves(objectId, rawdata, modeldata, classdict, tnsdata, objda
     plt.subplots_adjust(bottom=0.17)
     
     plt.savefig(f"fastfinder/outputs/{objectId}.png", dpi=fig.dpi, bbox_inches='tight')
-    #plt.show()
+    if debug == 1:
+        plt.show()
     plt.close()
 
     return

@@ -31,6 +31,6 @@ def controller(mode, objectset, logger, debug):
     # plot the lightcurve models against the measured data
     # these plots will be sent into the Slack and useful for discussions
     # plots will be only for FAST classified objects or if Fastfinder was ran in OBJECT mode
-    fffp.setupModelLightCurves(mode, objectset, logger)
+    fffp.setupModelLightCurves(mode, objectset, debug, logger)
 
     return objectset
