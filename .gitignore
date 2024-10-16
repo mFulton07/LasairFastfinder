@@ -9,3 +9,5 @@
 
 # Compiled logging files.
 *.log
+
+properties.py

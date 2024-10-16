@@ -8,7 +8,10 @@ from astropy.coordinates import Angle, SkyCoord
 def fastFeatureExtractor(objectset, logger):
 
     # load in the list of MOC files
-    moc_files = [files for files in os.listdir('fastfinder/MOCs') if os.path.isfile(os.path.join('fastfinder/MOCs', files) ) ]
+    try:
+        moc_files = [files for files in os.listdir('fastfinder/MOCs') if os.path.isfile(os.path.join('fastfinder/MOCs', files) ) ]
+    except:
+        moc_files = []
     MOCs = {}
     for filename in moc_files:
         moc_filebody = filename.replace('.fits','')
